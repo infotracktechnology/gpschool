@@ -25,6 +25,7 @@ import certificateRoutes from './certificateRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import inventoryRoutes from './inventoryRoutes.js';
 import transportRoutes from './transportRoutes.js';
+import hrPayrollRoutes from '../modules/hrPayroll/hrPayrollRoutes.js';
 
 const router = Router();
 
@@ -51,6 +52,7 @@ router.use('/calendar', calendarRoutes);
 
 // Staff Module
 router.use('/staff', staffRoutes);
+router.use('/hr', hrPayrollRoutes);
 router.use('/portal', portalRoutes);
 router.use('/staff-profiles', staffProfileRoutes);
 

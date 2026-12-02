@@ -53,13 +53,14 @@ export const Allocations = () => {
             <option value="">All Types</option>
             <option value="department">Department</option>
             <option value="class">Class</option>
+            <option value="staff">Staff</option>
+            <option value="student">Student</option>
             <option value="event">Event</option>
           </select>
           <select className={`${inputCls} md:w-44`} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All Status</option>
             <option value="active">Active</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="returned">Returned / Issued</option>
           </select>
         </div>
 

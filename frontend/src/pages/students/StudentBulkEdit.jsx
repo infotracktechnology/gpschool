@@ -19,7 +19,10 @@ import {
   Layers,
   ChevronDown,
   Sparkles,
+  Upload,
+  Download,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { Badge } from '../../components/common/Badge';
@@ -64,6 +67,8 @@ export const StudentBulkEdit = () => {
   // Active Cell Navigation state: { rowIndex: number, colKey: string }
   const [focusedCell, setFocusedCell] = useState(null);
   const tableRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const [importing, setImporting] = useState(false);
 
   // Column Group View: 'all' | 'academic' | 'personal' | 'parents' | 'address_school'
   const [activeColumnGroup, setActiveColumnGroup] = useState('all');
@@ -285,6 +290,208 @@ export const StudentBulkEdit = () => {
     }
   };
 
+  // ─── CSV / Excel Import ────────────────────────────────────────────────
+  const normalizeHeader = (h) =>
+    String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  const IMPORT_FIELD_MAP = {
+    admissionno: 'admission_no', admissionnumber: 'admission_no', admno: 'admission_no',
+    rollno: 'roll_no', roll: 'roll_no',
+    studentname: 'student_name', name: 'student_name', student: 'student_name',
+    gender: 'gender', sex: 'gender',
+    dob: 'dob', dateofbirth: 'dob', birthdate: 'dob',
+    bloodgroup: 'blood_group', blood: 'blood_group',
+    aadhaarno: 'aadhaar_no', aadhaar: 'aadhaar_no', aadhaarnumber: 'aadhaar_no',
+    religion: 'religion',
+    castecategory: 'caste_category', caste: 'caste_category', castegroup: 'caste_category',
+    admissioncategory: 'admission_category', category: 'admission_category',
+    nationality: 'nationality', mothertongue: 'mother_tongue',
+    medicalnotes: 'medical_notes', medical: 'medical_notes',
+    fathername: 'father_name', fatherphone: 'father_phone',
+    fatheremail: 'father_email', fatheroccupation: 'father_occupation',
+    mothername: 'mother_name', motherphone: 'mother_phone',
+    motheremail: 'mother_email', motheroccupation: 'mother_occupation',
+    guardianname: 'guardian_name', guardianphone: 'guardian_phone',
+    emergencyphone: 'emergency_contact_phone', emergencycontact: 'emergency_contact_phone',
+    emergencycontactphone: 'emergency_contact_phone',
+    streetaddress: 'street_address', address: 'street_address', addressstreet: 'street_address',
+    city: 'city', state: 'state', pincode: 'pincode', pin: 'pincode', zipcode: 'pincode',
+    busstop: 'bus_stop',
+    previousschool: 'previous_school', previousclass: 'previous_class',
+    previousboard: 'previous_board', previoustcno: 'previous_tc_no',
+    previoustcdate: 'previous_tc_date', previousschooladdress: 'previous_school_address',
+    previousresult: 'previous_result',
+    previousreasonforleaving: 'previous_reason_for_leaving', leavingreason: 'previous_reason_for_leaving',
+  };
+
+  const IMPORT_OPTIONS = {
+    gender: ['male', 'female', 'other'],
+    blood_group: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+    status: ['active', 'inactive', 'transferred'],
+    admission_category: ['General', 'OBC', 'SC', 'ST', 'EWS', 'Management', 'RTE', 'Sibling', 'Staff Child', 'Scholarship'],
+    religion: ['Hindu', 'Muslim', 'Christian', 'Sikh', 'Jain', 'Buddhist', 'Other'],
+    caste_category: ['General', 'OBC', 'SC', 'ST', 'EWS'],
+  };
+
+  const normalizeImportValue = (key, raw) => {
+    if (raw == null) return '';
+    if (raw instanceof Date && !isNaN(raw)) return raw.toISOString().slice(0, 10);
+    if (key === 'dob' || key === 'previous_tc_date') {
+      if (typeof raw === 'number' && raw > 20000 && raw < 80000) {
+        const d = XLSX.SSF.parse_date_code(raw);
+        if (d) return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+        return '';
+      }
+      const s = String(raw).trim();
+      let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+      if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      return s;
+    }
+    const s = String(raw).trim();
+    if (key === 'section_id') {
+      const byId = sections.find((sec) => String(sec.id) === s);
+      if (byId) return String(byId.id);
+      const byName = sections.find(
+        (sec) =>
+          String(sec.name || '').trim().toLowerCase() === s.toLowerCase() ||
+          `sec ${String(sec.name || '').trim().toLowerCase()}` === s.toLowerCase() ||
+          String(sec.name || '').trim().toLowerCase() === s.toLowerCase().replace(/^sec\s*/, '')
+      );
+      return byName ? String(byName.id) : s;
+    }
+    if (IMPORT_OPTIONS[key]) {
+      const opts = IMPORT_OPTIONS[key];
+      const found = opts.find((o) => o.toLowerCase() === s.toLowerCase());
+      if (found) return key === 'gender' || key === 'status' ? found.toLowerCase() : found;
+      return s;
+    }
+    return s;
+  };
+
+  const handleImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!selectedClassId) {
+      setMessage({ type: 'error', text: 'Select a Class first — import matches against the loaded roster.' });
+      return;
+    }
+    setImporting(true);
+    setMessage(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+      if (!rows.length) throw new Error('File is empty or has no data rows.');
+
+      const editableKeys = new Set(allColumns.map((c) => c.key));
+      const headers = Object.keys(rows[0]);
+      const fieldCols = {}; // fieldKey -> header
+      let admHeader = '';
+      let rollHeader = '';
+      headers.forEach((h) => {
+        const key = IMPORT_FIELD_MAP[normalizeHeader(h)];
+        if (!key) return;
+        if (key === 'admission_no') { if (!admHeader) admHeader = h; return; }
+        if (key === 'roll_no') { if (!rollHeader) rollHeader = h; return; }
+        if (editableKeys.has(key) && !fieldCols[key]) fieldCols[key] = h;
+      });
+      if (!admHeader && !rollHeader) {
+        throw new Error('No "Admission No" or "Roll No" column found to match students.');
+      }
+      if (Object.keys(fieldCols).length === 0) {
+        throw new Error('No recognizable editable columns found in the file.');
+      }
+
+      const norm = (v) => String(v ?? '').trim().toLowerCase();
+      const studentsCopy = students.map((s) => ({ ...s }));
+      const newMods = { ...modifiedMap };
+      let matched = 0;
+      let fieldUpdates = 0;
+      const unmatched = [];
+
+      rows.forEach((row, ri) => {
+        const adm = norm(row[admHeader]);
+        const roll = String(row[rollHeader] ?? '').trim();
+        let stu = null;
+        if (adm) stu = studentsCopy.find((s) => norm(s.admission_no) === adm) || null;
+        if (!stu && roll) stu = studentsCopy.find((s) => String(s.roll_no ?? '').trim() === roll) || null;
+        if (!stu) {
+          unmatched.push(adm || roll || `Row ${ri + 2}`);
+          return;
+        }
+        matched++;
+        const orig = originalStudents.find((s) => s.id === stu.id) || stu;
+        const changes = {};
+        Object.entries(fieldCols).forEach(([key, header]) => {
+          const raw = row[header];
+          if (raw == null || String(raw).trim() === '') return;
+          const v = normalizeImportValue(key, raw);
+          if (v === '' || v == null) return;
+          if (String(orig[key] ?? '') === String(v)) return;
+          changes[key] = v;
+        });
+        if (Object.keys(changes).length === 0) return;
+
+        Object.assign(stu, changes);
+        fieldUpdates += Object.keys(changes).length;
+
+        const existing = { ...(newMods[stu.id] || {}) };
+        delete existing.id;
+        delete existing.enrollment_id;
+        const merged = { ...existing, ...changes };
+        // drop keys that now equal original
+        Object.keys(merged).forEach((k) => {
+          if (String(orig[k] ?? '') === String(merged[k])) delete merged[k];
+        });
+        if (Object.keys(merged).length === 0) {
+          delete newMods[stu.id];
+        } else {
+          newMods[stu.id] = { id: stu.id, enrollment_id: orig.enrollment_id, ...merged };
+        }
+      });
+
+      setStudents(studentsCopy);
+      setModifiedMap(newMods);
+
+      const unMatchedText = unmatched.length
+        ? ` • ${unmatched.length} row(s) not matched${unmatched.length <= 5 ? `: ${unmatched.slice(0, 5).join(', ')}` : ''}`
+        : '';
+      setMessage({
+        type: unmatched.length && matched === 0 ? 'error' : 'success',
+        text: `Import complete: ${matched} student(s) matched, ${fieldUpdates} field(s) updated (review & Save)${unMatchedText}`,
+      });
+    } catch (err) {
+      console.error('Import failed:', err);
+      setMessage({ type: 'error', text: err.message || 'Failed to import file' });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleDownloadTemplate = () => {
+    const headers = ['Admission No', 'Roll No', ...columns.map((c) => c.label)];
+    const sample = [
+      'GPS2024001', '1',
+      ...columns.map((c) => {
+        if (c.key === 'section_id') return 'A';
+        if (c.key === 'gender') return 'Male';
+        if (c.key === 'dob') return '2015-05-10';
+        if (c.key === 'blood_group') return 'O+';
+        if (IMPORT_OPTIONS[c.key]) return IMPORT_OPTIONS[c.key][0];
+        return `Sample ${c.label}`;
+      }),
+    ];
+    const ws = XLSX.utils.aoa_to_sheet([headers, sample]);
+    ws['!cols'] = headers.map(() => ({ wch: 20 }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Bulk Edit Template');
+    XLSX.writeFile(wb, 'student_bulk_edit_template.xlsx');
+  };
+
   // Keyboard Navigation Handlers
   const handleKeyDown = (e, rowIndex, colIndex) => {
     const totalRows = filteredStudents.length;
@@ -416,6 +623,36 @@ export const StudentBulkEdit = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              className="hidden"
+              onChange={handleImportFile}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing || !selectedClassId}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-colors disabled:opacity-40"
+              title="Import CSV / Excel — matches by Admission No or Roll No"
+            >
+              {importing ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              <span>{importing ? 'Importing...' : 'Import CSV'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+              title="Download Excel template with all editable columns"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Template</span>
+            </button>
             {modifiedCount > 0 && (
               <button
                 type="button"

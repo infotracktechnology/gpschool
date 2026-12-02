@@ -62,6 +62,9 @@ import {
   ScrollText,
   ArrowLeftRight,
   Bus,
+  Warehouse,
+  Cpu,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -172,6 +175,11 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
       label: 'Payroll',
       path: '/staff/payroll',
       icon: Banknote,
+    },
+    {
+      label: 'HR & Statutory Suite',
+      path: '/hr/employees',
+      icon: ShieldCheck,
     },
   ];
 
@@ -410,54 +418,88 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
   // Inventory Management Sub-Menu Items
   const inventoryItems = [
     { label: 'Inventory Overview', path: '/inventory', icon: LayoutDashboard, exact: true },
+    { label: 'Stores & Stock', path: '/inventory/stores', icon: Warehouse },
     { label: 'Categories', path: '/inventory/categories', icon: FolderTree },
     { label: 'Units', path: '/inventory/units', icon: Ruler },
     { label: 'Suppliers', path: '/inventory/suppliers', icon: Truck },
-    { label: 'Items', path: '/inventory/items', icon: Package },
+    { label: 'Items Master', path: '/inventory/items', icon: Package },
+    { label: 'Requisitions (PR)', path: '/inventory/purchase-requisitions', icon: ClipboardList },
     { label: 'Purchase Orders', path: '/inventory/purchase-orders', icon: FileText },
     { label: 'Goods Receipt', path: '/inventory/goods-receipt', icon: PackageCheck },
     { label: 'Stock Movements', path: '/inventory/stock-movements', icon: ArrowLeftRight },
-    { label: 'Allocations', path: '/inventory/allocations', icon: Boxes },
+    { label: 'Issue & Allocations', path: '/inventory/allocations', icon: Boxes },
+    { label: 'Fixed Assets', path: '/inventory/fixed-assets', icon: Cpu },
+    { label: 'Stock Audits', path: '/inventory/stock-audits', icon: ClipboardCheck },
     { label: 'Damaged Items', path: '/inventory/damaged-items', icon: AlertTriangle },
-    { label: 'Reports', path: '/inventory/reports/stock', icon: BarChart3 },
+    { label: 'MIS Reports', path: '/inventory/reports/stock', icon: BarChart3 },
     { label: 'Audit Trail', path: '/inventory/audit-trail', icon: ScrollText },
   ];
 
   const isInventoryActive = location.pathname.startsWith('/inventory');
-  const transportItems = [
-    { label: 'Transport Overview', path: '/transport', icon: LayoutDashboard, exact: true },
-    { label: 'Settings', path: '/transport/settings', icon: Settings },
-    { label: 'Vehicle Types', path: '/transport/vehicle-types', icon: Bus },
-    { label: 'Vehicles', path: '/transport/vehicles', icon: Truck },
-    { label: 'Personnel', path: '/transport/personnel', icon: Users },
-    { label: 'Routes & Stops', path: '/transport/routes', icon: GitFork },
-    { label: 'Student Allocations', path: '/transport/allocations', icon: GraduationCap },
-    { label: 'Fees & Collections', path: '/transport/fees', icon: Banknote },
-    { label: 'Trips', path: '/transport/trips', icon: CalendarCheck },
-    { label: 'Documents', path: '/transport/documents', icon: FileCheck2 },
-    { label: 'Maintenance', path: '/transport/maintenance', icon: Settings },
-    { label: 'Notifications', path: '/transport/notifications', icon: Bell },
-    { label: 'Reports', path: '/transport/reports', icon: BarChart3 },
-  ];
+  const isTripCrewRole = user?.role === 'driver' || user?.role === 'attendant';
+  const transportItems = isTripCrewRole
+    ? [
+        { label: 'Transport Overview', path: '/transport', icon: LayoutDashboard, exact: true },
+        { label: 'Routes & Stops', path: '/transport/routes', icon: GitFork },
+        { label: 'Daily Trips & Attendance', path: '/transport/trips', icon: CalendarCheck },
+        { label: 'Notifications', path: '/transport/notifications', icon: Bell },
+      ]
+    : [
+        { label: 'Transport Overview', path: '/transport', icon: LayoutDashboard, exact: true },
+        { label: 'Settings', path: '/transport/settings', icon: Settings },
+        { label: 'Vehicle Types', path: '/transport/vehicle-types', icon: Bus },
+        { label: 'Vehicles', path: '/transport/vehicles', icon: Truck },
+        { label: 'Drivers & Attendants', path: '/transport/personnel', icon: Users },
+        { label: 'Routes & Stops', path: '/transport/routes', icon: GitFork },
+        { label: 'Allocations & Requests', path: '/transport/allocations', icon: GraduationCap },
+        { label: 'Fees & Collections', path: '/transport/fees', icon: Banknote },
+        { label: 'Daily Trips & Attendance', path: '/transport/trips', icon: CalendarCheck },
+        { label: 'Compliance Documents', path: '/transport/documents', icon: FileCheck2 },
+        { label: 'Fuel & Maintenance', path: '/transport/maintenance', icon: Settings },
+        { label: 'Notifications', path: '/transport/notifications', icon: Bell },
+        { label: 'Reports & Exports', path: '/transport/reports', icon: BarChart3 },
+      ];
   const isTransportActive = location.pathname.startsWith('/transport');
-  const hostelItems = [
-    { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
-    { label: 'Hostel Setup', path: '/hostel/setup', icon: Building2 },
-    { label: 'Wardens', path: '/hostel/wardens', icon: Users },
-    { label: 'Blocks', path: '/hostel/blocks', icon: Layers },
-    { label: 'Floors', path: '/hostel/floors', icon: Layers },
-    { label: 'Rooms', path: '/hostel/rooms', icon: Building2 },
-    { label: 'Beds', path: '/hostel/beds', icon: Building2 },
-    { label: 'Student Allocation', path: '/hostel/allocations', icon: GraduationCap },
-    { label: 'In / Out Attendance', path: '/hostel/attendance', icon: Clock },
-    { label: 'Gate Passes', path: '/hostel/gate-passes', icon: ShieldCheck },
-    { label: 'Hostel Fees', path: '/hostel/fees', icon: Banknote },
-    { label: 'Fee Collections', path: '/hostel/collections', icon: FileCheck2 },
-    { label: 'Mess', path: '/hostel/mess', icon: CalendarDays },
-    { label: 'Complaints', path: '/hostel/complaints', icon: MessageSquare },
-    { label: 'Maintenance', path: '/hostel/maintenance', icon: Settings },
-    { label: 'Reports', path: '/hostel/reports/occupancy', icon: BarChart3 },
-  ];
+  const isHostelWarden = user?.role === 'hostel_warden';
+  const isMessManager = user?.role === 'mess_manager';
+  const isSecurityGatekeeper = user?.role === 'security_gatekeeper';
+  const hostelItems = isMessManager
+    ? [
+        { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
+        { label: 'Mess & Meal Attendance', path: '/hostel/mess', icon: CalendarDays },
+        { label: 'Mess Reports', path: '/hostel/reports/mess', icon: BarChart3 },
+      ]
+    : isSecurityGatekeeper
+    ? [
+        { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
+        { label: 'Digital Gate Passes', path: '/hostel/gate-passes', icon: ShieldCheck },
+        { label: 'Visitor Register', path: '/hostel/visitors', icon: Users },
+        { label: 'In / Out Attendance', path: '/hostel/attendance', icon: Clock },
+        { label: 'Outside Campus Report', path: '/hostel/reports/outside', icon: BarChart3 },
+      ]
+    : [
+        { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
+        { label: 'Hostel Setup', path: '/hostel/setup', icon: Building2 },
+        { label: 'Room Types & Slabs', path: '/hostel/room-types', icon: Layers },
+        { label: 'Wardens', path: '/hostel/wardens', icon: Users },
+        { label: 'Blocks', path: '/hostel/blocks', icon: Layers },
+        { label: 'Floors', path: '/hostel/floors', icon: Layers },
+        { label: 'Rooms & Assets', path: '/hostel/rooms', icon: Building2 },
+        { label: 'Individual Beds', path: '/hostel/beds', icon: Building2 },
+        { label: 'Allocations & Clearance', path: '/hostel/allocations', icon: GraduationCap },
+        { label: 'Night Roll-Call', path: '/hostel/roll-call', icon: ClipboardCheck },
+        { label: 'Gate Passes', path: '/hostel/gate-passes', icon: ShieldCheck },
+        { label: 'Visitor Register', path: '/hostel/visitors', icon: Users },
+        { label: 'In / Out Attendance', path: '/hostel/attendance', icon: Clock },
+        { label: 'Hostel & Mess Fees', path: '/hostel/fees', icon: Banknote },
+        { label: 'Fee Collections', path: '/hostel/collections', icon: FileCheck2 },
+        { label: 'Mess & Meals', path: '/hostel/mess', icon: CalendarDays },
+        { label: 'Complaints', path: '/hostel/complaints', icon: MessageSquare },
+        { label: 'Maintenance', path: '/hostel/maintenance', icon: Settings },
+        { label: 'Warden Notes', path: '/hostel/warden-notes', icon: FileText },
+        { label: 'Reports', path: '/hostel/reports/occupancy', icon: BarChart3 },
+      ];
+  void isHostelWarden;
   const isHostelActive = location.pathname.startsWith('/hostel');
   const isVisitorActive = location.pathname.startsWith('/visitors');
   const isCommunicationActive = location.pathname.startsWith('/communication');
@@ -465,7 +507,7 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
     location.pathname.startsWith(item.path)
   );
   const isStudentActive = location.pathname.startsWith('/students');
-  const isStaffActive = location.pathname.startsWith('/staff');
+  const isStaffActive = location.pathname.startsWith('/staff') || location.pathname.startsWith('/hr');
   const isAttendanceActive = attendanceItems.some((item) =>
     location.pathname.startsWith(item.path)
   );

@@ -12,9 +12,10 @@ export const PurchaseOrderForm = () => {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const { branches, selectedBranch } = useAuth();
-  const [lookups, setLookups] = useState({ suppliers: [], items: [] });
+  const [lookups, setLookups] = useState({ suppliers: [], items: [], stores: [] });
   const [form, setForm] = useState({
     supplier_id: '', branch_id: selectedBranch?.id && selectedBranch.id !== 'all' ? selectedBranch.id : '',
+    store_id: '',
     order_date: new Date().toISOString().slice(0, 10), expected_date: '',
     payment_terms: '', shipping_address: '', billing_address: '', remarks: '',
   });
@@ -25,11 +26,12 @@ export const PurchaseOrderForm = () => {
 
   useEffect(() => {
     (async () => {
-      const [sup, items] = await Promise.all([
+      const [sup, items, st] = await Promise.all([
         inventoryService.getSuppliers({ status: 'active' }),
         inventoryService.getItems({}),
+        inventoryService.getStores({ status: 'active' }),
       ]);
-      setLookups({ suppliers: sup.suppliers || [], items: items.items || [] });
+      setLookups({ suppliers: sup.suppliers || [], items: items.items || [], stores: st.stores || [] });
     })();
     if (!isEdit) return;
     (async () => {
@@ -79,7 +81,9 @@ export const PurchaseOrderForm = () => {
     try {
       const payload = {
         ...form,
-        branch_id: Number(form.branch_id), supplier_id: Number(form.supplier_id),
+        branch_id: Number(form.branch_id),
+        store_id: form.store_id ? Number(form.store_id) : null,
+        supplier_id: Number(form.supplier_id),
         items: validLines.map((l) => ({
           item_id: Number(l.item_id), quantity: Number(l.quantity),
           unit_price: Number(l.unit_price) || 0, tax_rate: Number(l.tax_rate) || 0,
@@ -119,6 +123,12 @@ export const PurchaseOrderForm = () => {
               <select className={inputCls} value={form.branch_id} onChange={set('branch_id')} required>
                 <option value="">— Select Branch —</option>
                 {(branches || []).filter((b) => b.id !== 'all').map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Receiving Store">
+              <select className={inputCls} value={form.store_id} onChange={set('store_id')}>
+                <option value="">— Default Store —</option>
+                {lookups.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </Field>
             <Field label="Order Date" required><input type="date" className={inputCls} value={form.order_date} onChange={set('order_date')} required /></Field>

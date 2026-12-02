@@ -100,6 +100,11 @@ export const PortalLayout = () => {
       icon: Banknote,
     },
     {
+      label: 'HR Self-Service (ESS)',
+      path: '/portal/ess',
+      icon: ShieldCheck,
+    },
+    {
       label: 'Visitor Appointments',
       path: '/portal/visitors',
       icon: Users,

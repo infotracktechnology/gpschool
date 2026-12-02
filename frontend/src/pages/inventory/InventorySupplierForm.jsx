@@ -7,8 +7,8 @@ import { PageHeader, Field, inputCls, btnPrimary, btnSecondary, cardCls } from '
 const emptyForm = {
   name: '', contact_person: '', phone: '', alt_phone: '', email: '',
   address_line1: '', address_line2: '', city: '', state: '', pincode: '',
-  gstin: '', pan: '', bank_name: '', bank_account_no: '', bank_ifsc: '',
-  payment_terms_days: 30, credit_limit: '', rating: '', status: 'active', notes: '',
+  gstin: '', tax_id: '', pan: '', bank_name: '', bank_account_no: '', bank_ifsc: '',
+  payment_terms_days: 30, credit_limit: '', rating: '', status: 'active', notes: '', category_ids: [],
 };
 
 export const InventorySupplierForm = () => {
@@ -16,22 +16,32 @@ export const InventorySupplierForm = () => {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const [form, setForm] = useState(emptyForm);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    inventoryService.getCategories().then((r) => { if (r.success) setCategories(r.categories || []); });
     if (!isEdit) return;
     (async () => {
       try {
         const res = await inventoryService.getSupplier(id);
-        if (res.success && res.supplier) setForm({ ...emptyForm, ...res.supplier });
+        if (res.success && res.supplier) {
+          let parsedCats = [];
+          try { parsedCats = typeof res.supplier.category_ids === 'string' ? JSON.parse(res.supplier.category_ids) : (res.supplier.category_ids || []); } catch {}
+          setForm({ ...emptyForm, ...res.supplier, category_ids: Array.isArray(parsedCats) ? parsedCats : [] });
+        }
       } catch (e) { setError(e.message); }
       finally { setLoading(false); }
     })();
   }, [id, isEdit]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const toggleCat = (cid) => {
+    const cur = form.category_ids || [];
+    setForm({ ...form, category_ids: cur.includes(cid) ? cur.filter((x) => x !== cid) : [...cur, cid] });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -101,13 +111,34 @@ export const InventorySupplierForm = () => {
         </div>
 
         <div className={`${cardCls} p-5`}>
-          <h3 className="text-sm font-bold text-slate-800 mb-4">Commercial Terms</h3>
+          <h3 className="text-sm font-bold text-slate-800 mb-4">Commercial Terms & Category Mapping</h3>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Field label="Tax / VAT ID"><input className={inputCls} value={form.tax_id} onChange={set('tax_id')} placeholder="GST / Tax Reg ID" /></Field>
             <Field label="Payment Terms (days)"><input type="number" className={inputCls} value={form.payment_terms_days} onChange={set('payment_terms_days')} /></Field>
             <Field label="Credit Limit (₹)"><input type="number" step="0.01" className={inputCls} value={form.credit_limit} onChange={set('credit_limit')} /></Field>
             <Field label="Rating (1-5)"><input type="number" min="1" max="5" className={inputCls} value={form.rating} onChange={set('rating')} /></Field>
             <Field label="Notes"><input className={inputCls} value={form.notes} onChange={set('notes')} /></Field>
           </div>
+          {categories.length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-semibold text-slate-600 mb-2">Supplied Item Categories</p>
+              <div className="flex flex-wrap gap-2">
+                {categories.map((c) => {
+                  const active = (form.category_ids || []).includes(c.id);
+                  return (
+                    <button
+                      type="button"
+                      key={c.id}
+                      onClick={() => toggleCat(c.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${active ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                    >
+                      {c.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end gap-3">

@@ -5,7 +5,7 @@ import { inventoryService } from '../../services/inventoryService';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader, StatusBadge, EmptyState, btnPrimary, btnDanger, cardCls, inputCls, fmtMoney, fmtDate } from './_shared';
 
-const STATUSES = ['draft', 'sent', 'partial_received', 'received', 'cancelled'];
+const STATUSES = ['draft', 'approved', 'sent', 'partial_received', 'received', 'closed', 'cancelled'];
 
 export const PurchaseOrders = () => {
   const navigate = useNavigate();

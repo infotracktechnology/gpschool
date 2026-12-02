@@ -1,10 +1,40 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { BarChart3, Search, FileSpreadsheet, FileText } from 'lucide-react';
 import { inventoryService } from '../../services/inventoryService';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader, StatusBadge, EmptyState, cardCls, inputCls, btnPrimary, fmtMoney, fmtDate } from './_shared';
 import * as XLSX from 'xlsx';
+
+const ReportNav = ({ active }) => {
+  const navigate = useNavigate();
+  const tabs = [
+    { key: 'stock', label: 'Stock Valuation', path: '/inventory/reports/stock' },
+    { key: 'low-stock', label: 'Low Stock & Reorder', path: '/inventory/reports/low-stock' },
+    { key: 'expiring-batches', label: 'Expiring Batches', path: '/inventory/reports/expiring-batches' },
+    { key: 'po-grn-pending', label: 'PO vs GRN Pending', path: '/inventory/reports/po-grn-pending' },
+    { key: 'fixed-assets', label: 'Fixed Asset Register', path: '/inventory/reports/fixed-assets' },
+    { key: 'depreciation', label: 'Depreciation Schedule', path: '/inventory/reports/depreciation' },
+    { key: 'maintenance-spend', label: 'Maintenance Spend', path: '/inventory/reports/maintenance-spend' },
+    { key: 'movement', label: 'Movements', path: '/inventory/reports/movement' },
+    { key: 'supplier', label: 'Suppliers', path: '/inventory/reports/supplier' },
+    { key: 'allocation', label: 'Allocations', path: '/inventory/reports/allocation' },
+    { key: 'damage', label: 'Damages', path: '/inventory/reports/damage' },
+  ];
+  return (
+    <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          onClick={() => navigate(t.path)}
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${active === t.key ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+};
 
 const Stat = ({ label, value, accent = 'text-slate-900' }) => (
   <div className={`${cardCls} p-4`}>
@@ -48,10 +78,11 @@ export const InventoryStockReport = () => {
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       <PageHeader
         badge="Reports"
-        title="Stock Report"
-        subtitle="Current stock levels by branch with valuation."
+        title="Stock Valuation Report"
+        subtitle="Current stock levels by branch/store with valuation."
         actions={<button onClick={() => exportExcel(exportRows, 'Stock', 'inventory_stock')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> Export</button>}
       />
+      <ReportNav active="stock" />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Stat label="Total Items" value={summary.total_items || 0} />
         <Stat label="Total Qty" value={summary.total_quantity || 0} />
@@ -357,6 +388,281 @@ export const InventoryDamageReport = () => {
                     <td className="py-2 text-xs text-slate-500">{d.reason || '—'}</td>
                     <td className="py-2"><StatusBadge status={d.status} /></td>
                     <td className="py-2 text-right font-semibold text-rose-700">{fmtMoney(d.estimated_loss)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ─── LOW STOCK & REORDER REPORT ───
+export const InventoryLowStockReport = () => {
+  const { selectedBranch } = useAuth();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    inventoryService.getLowStockReport({ branch_id: selectedBranch?.id !== 'all' ? selectedBranch?.id : undefined })
+      .then((r) => { if (r.success) setItems(r.items || []); })
+      .finally(() => setLoading(false));
+  }, [selectedBranch?.id]);
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader badge="MIS Reports" title="Low-Stock & Reorder Report" subtitle="Items at or below reorder threshold with estimated restock budget."
+        actions={<button onClick={() => exportExcel(items, 'LowStock', 'low_stock_reorder')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> Export</button>} />
+      <ReportNav active="low-stock" />
+      <div className={`${cardCls} p-4`}>
+        {loading ? <p className="text-sm text-slate-400 text-center py-8">Loading...</p> : items.length === 0 ? <EmptyState icon={BarChart3} message="All items are above reorder levels" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="pb-2">Item</th><th className="pb-2">Supplier</th><th className="pb-2 text-right">Stock</th><th className="pb-2 text-right">Reorder At</th><th className="pb-2 text-right">Order Qty</th><th className="pb-2 text-right">Est. Cost</th></tr></thead>
+              <tbody>
+                {items.map((it, idx) => (
+                  <tr key={idx} className="border-b border-slate-50">
+                    <td className="py-2"><p className="font-medium text-slate-800">{it.item_name}</p><p className="text-[11px] text-slate-400 font-mono">{it.item_code}</p></td>
+                    <td className="py-2 text-xs text-slate-500">{it.supplier_name || '—'}</td>
+                    <td className="py-2 text-right font-bold text-rose-600">{Number(it.current_qty)}</td>
+                    <td className="py-2 text-right text-slate-500">{Number(it.reorder_level)}</td>
+                    <td className="py-2 text-right font-semibold">{Number(it.reorder_qty)}</td>
+                    <td className="py-2 text-right font-bold">{fmtMoney(it.est_reorder_cost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ─── EXPIRING BATCHES REPORT ───
+export const InventoryExpiringReport = () => {
+  const { selectedBranch } = useAuth();
+  const [batches, setBatches] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    inventoryService.getExpiringBatchesReport({ branch_id: selectedBranch?.id !== 'all' ? selectedBranch?.id : undefined, days: 90 })
+      .then((r) => { if (r.success) setBatches(r.batches || []); })
+      .finally(() => setLoading(false));
+  }, [selectedBranch?.id]);
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader badge="MIS Reports" title="Expiring Batches Report (90 Days)" subtitle="Consumable & lab/medical batches nearing expiration."
+        actions={<button onClick={() => exportExcel(batches, 'ExpiringBatches', 'expiring_batches')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> Export</button>} />
+      <ReportNav active="expiring-batches" />
+      <div className={`${cardCls} p-4`}>
+        {loading ? <p className="text-sm text-slate-400 text-center py-8">Loading...</p> : batches.length === 0 ? <EmptyState icon={BarChart3} message="No batches expiring within 90 days" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="pb-2">Item</th><th className="pb-2">Store</th><th className="pb-2">Batch</th><th className="pb-2">Expiry</th><th className="pb-2 text-right">Days Left</th><th className="pb-2 text-right">Qty</th></tr></thead>
+              <tbody>
+                {batches.map((b) => (
+                  <tr key={b.id} className="border-b border-slate-50">
+                    <td className="py-2 font-medium">{b.item_name}</td>
+                    <td className="py-2 text-xs text-slate-500">{b.store_name || '—'}</td>
+                    <td className="py-2 font-mono text-xs">{b.batch_no || 'DEFAULT'}</td>
+                    <td className="py-2 text-xs">{fmtDate(b.expiry_date)}</td>
+                    <td className={`py-2 text-right font-bold ${b.days_left <= 30 ? 'text-rose-600' : 'text-amber-600'}`}>{b.days_left}d</td>
+                    <td className="py-2 text-right font-bold">{Number(b.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ─── PO vs GRN PENDING REPORT ───
+export const InventoryPoPendingReport = () => {
+  const { selectedBranch } = useAuth();
+  const [lines, setLines] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    inventoryService.getPoGrnPendingReport({ branch_id: selectedBranch?.id !== 'all' ? selectedBranch?.id : undefined })
+      .then((r) => { if (r.success) setLines(r.pending_lines || []); })
+      .finally(() => setLoading(false));
+  }, [selectedBranch?.id]);
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader badge="MIS Reports" title="PO vs GRN Pending Report" subtitle="Open purchase order lines awaiting goods receipt."
+        actions={<button onClick={() => exportExcel(lines, 'PO_Pending', 'po_grn_pending')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> Export</button>} />
+      <ReportNav active="po-grn-pending" />
+      <div className={`${cardCls} p-4`}>
+        {loading ? <p className="text-sm text-slate-400 text-center py-8">Loading...</p> : lines.length === 0 ? <EmptyState icon={FileText} message="No pending PO deliveries" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="pb-2">PO Number</th><th className="pb-2">Supplier</th><th className="pb-2">Item</th><th className="pb-2 text-right">Ordered</th><th className="pb-2 text-right">Received</th><th className="pb-2 text-right">Pending</th><th className="pb-2 text-right">Pending Value</th></tr></thead>
+              <tbody>
+                {lines.map((l, idx) => (
+                  <tr key={idx} className="border-b border-slate-50">
+                    <td className="py-2 font-mono text-xs font-bold text-brand-700">{l.po_number}</td>
+                    <td className="py-2 text-xs text-slate-600">{l.supplier_name}</td>
+                    <td className="py-2 font-medium">{l.item_name}</td>
+                    <td className="py-2 text-right">{Number(l.ordered_qty)}</td>
+                    <td className="py-2 text-right text-emerald-700">{Number(l.received_qty)}</td>
+                    <td className="py-2 text-right font-bold text-amber-700">{Number(l.pending_qty)}</td>
+                    <td className="py-2 text-right font-semibold">{fmtMoney(l.pending_value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ─── FIXED ASSET REGISTER REPORT ───
+export const InventoryFixedAssetsReport = () => {
+  const { selectedBranch } = useAuth();
+  const [assets, setAssets] = useState([]);
+  const [room, setRoom] = useState('');
+  const [dept, setDept] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const load = () => {
+    setLoading(true);
+    inventoryService.getFixedAssetsReport({
+      branch_id: selectedBranch?.id !== 'all' ? selectedBranch?.id : undefined,
+      location_room: room || undefined,
+      department_name: dept || undefined,
+    }).then((r) => { if (r.success) setAssets(r.assets || []); }).finally(() => setLoading(false));
+  };
+  useEffect(() => { load(); }, [selectedBranch?.id]);
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader badge="MIS Reports" title="Fixed Asset Register" subtitle="Filterable by Room, Department and Custodian with current Book Value."
+        actions={<button onClick={() => exportExcel(assets, 'FixedAssets', 'fixed_asset_register')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> Export</button>} />
+      <ReportNav active="fixed-assets" />
+      <div className={`${cardCls} p-4`}>
+        <div className="flex flex-wrap gap-3 mb-4">
+          <input className={`${inputCls} md:w-52`} placeholder="Filter by Room / Building..." value={room} onChange={(e) => setRoom(e.target.value)} />
+          <input className={`${inputCls} md:w-52`} placeholder="Filter by Department..." value={dept} onChange={(e) => setDept(e.target.value)} />
+          <button onClick={load} className={btnPrimary}><Search className="w-4 h-4" /> Filter</button>
+        </div>
+        {loading ? <p className="text-sm text-slate-400 text-center py-8">Loading...</p> : assets.length === 0 ? <EmptyState icon={BarChart3} message="No fixed assets match filter" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="pb-2">Tag</th><th className="pb-2">Item</th><th className="pb-2">Location / Dept</th><th className="pb-2">Custodian</th><th className="pb-2 text-right">Purchase</th><th className="pb-2 text-right">Book Value</th><th className="pb-2">Status</th></tr></thead>
+              <tbody>
+                {assets.map((a) => (
+                  <tr key={a.id} className="border-b border-slate-50">
+                    <td className="py-2 font-mono text-xs font-bold text-brand-700">{a.asset_tag}</td>
+                    <td className="py-2 font-medium">{a.item_name}</td>
+                    <td className="py-2 text-xs text-slate-600">{[a.location_room, a.department_name].filter(Boolean).join(' • ') || '—'}</td>
+                    <td className="py-2 text-xs text-slate-600">{a.custodian_name || '—'}</td>
+                    <td className="py-2 text-right">{fmtMoney(a.purchase_value)}</td>
+                    <td className="py-2 text-right font-bold">{fmtMoney(a.current_book_value)}</td>
+                    <td className="py-2"><StatusBadge status={a.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ─── DEPRECIATION SCHEDULE REPORT ───
+export const InventoryDepreciationReport = () => {
+  const { selectedBranch } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    inventoryService.getDepreciationReport({ branch_id: selectedBranch?.id !== 'all' ? selectedBranch?.id : undefined })
+      .then((r) => { if (r.success) setData(r); })
+      .finally(() => setLoading(false));
+  }, [selectedBranch?.id]);
+
+  const schedule = data?.schedule || [];
+  const summary = data?.summary || {};
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader badge="MIS Reports" title="Depreciation Schedule" subtitle="Straight-Line & WDV valuation as of today."
+        actions={<button onClick={() => exportExcel(schedule, 'Depreciation', 'depreciation_schedule')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> Export</button>} />
+      <ReportNav active="depreciation" />
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Stat label="Assets" value={summary.asset_count || 0} />
+        <Stat label="Purchase Cost" value={fmtMoney(summary.total_purchase_cost)} />
+        <Stat label="Accum. Depreciation" value={fmtMoney(summary.total_accumulated_depreciation)} accent="text-amber-700" />
+        <Stat label="Net Book Value" value={fmtMoney(summary.total_current_book_value)} accent="text-emerald-700" />
+      </div>
+      <div className={`${cardCls} p-4`}>
+        {loading ? <p className="text-sm text-slate-400 text-center py-8">Loading...</p> : schedule.length === 0 ? <EmptyState icon={BarChart3} message="No depreciation schedule data" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="pb-2">Tag</th><th className="pb-2">Asset</th><th className="pb-2">Method</th><th className="pb-2 text-right">Cost</th><th className="pb-2 text-right">Accum. Dep.</th><th className="pb-2 text-right">Annual Dep.</th><th className="pb-2 text-right">Book Value</th></tr></thead>
+              <tbody>
+                {schedule.map((r) => (
+                  <tr key={r.id} className="border-b border-slate-50">
+                    <td className="py-2 font-mono text-xs font-bold text-brand-700">{r.asset_tag}</td>
+                    <td className="py-2 font-medium">{r.item_name}</td>
+                    <td className="py-2 text-xs capitalize">{r.depreciation_method.replace(/_/g, ' ')}</td>
+                    <td className="py-2 text-right">{fmtMoney(r.cost)}</td>
+                    <td className="py-2 text-right text-amber-700">{fmtMoney(r.accumulated_depreciation)}</td>
+                    <td className="py-2 text-right text-slate-500">{fmtMoney(r.annual_depreciation)}</td>
+                    <td className="py-2 text-right font-bold text-emerald-700">{fmtMoney(r.current_book_value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ─── MAINTENANCE SPEND REPORT ───
+export const InventoryMaintenanceReport = () => {
+  const { selectedBranch } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    inventoryService.getMaintenanceSpendReport({ branch_id: selectedBranch?.id !== 'all' ? selectedBranch?.id : undefined })
+      .then((r) => { if (r.success) setData(r); })
+      .finally(() => setLoading(false));
+  }, [selectedBranch?.id]);
+
+  const logs = data?.logs || [];
+  const summary = data?.summary || {};
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader badge="MIS Reports" title="Asset Maintenance Spend Report" subtitle="Preventive, repair, calibration and AMC service spend."
+        actions={<button onClick={() => exportExcel(logs, 'MaintenanceSpend', 'maintenance_spend')} className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl flex items-center gap-2"><FileSpreadsheet className="w-4 h-4" /> Export</button>} />
+      <ReportNav active="maintenance-spend" />
+      <div className="grid grid-cols-2 gap-4">
+        <Stat label="Service Logs" value={summary.log_count || 0} />
+        <Stat label="Total Maintenance Spend" value={fmtMoney(summary.total_spend)} accent="text-brand-700" />
+      </div>
+      <div className={`${cardCls} p-4`}>
+        {loading ? <p className="text-sm text-slate-400 text-center py-8">Loading...</p> : logs.length === 0 ? <EmptyState icon={BarChart3} message="No maintenance logs found" /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="pb-2">Date</th><th className="pb-2">Asset</th><th className="pb-2">Type</th><th className="pb-2">Vendor</th><th className="pb-2">Description</th><th className="pb-2 text-right">Cost</th></tr></thead>
+              <tbody>
+                {logs.map((m) => (
+                  <tr key={m.id} className="border-b border-slate-50">
+                    <td className="py-2 text-xs text-slate-500">{fmtDate(m.service_date)}</td>
+                    <td className="py-2"><span className="font-mono text-xs font-bold text-brand-700">{m.asset_tag}</span> • {m.item_name}</td>
+                    <td className="py-2 text-xs capitalize">{m.maintenance_type.replace(/_/g, ' ')}</td>
+                    <td className="py-2 text-xs text-slate-600">{m.vendor_name || '—'}</td>
+                    <td className="py-2 text-xs text-slate-500">{m.description || '—'}</td>
+                    <td className="py-2 text-right font-bold">{fmtMoney(m.cost)}</td>
                   </tr>
                 ))}
               </tbody>

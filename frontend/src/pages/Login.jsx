@@ -88,8 +88,18 @@ export const Login = () => {
     try {
       const data = await login(username, password);
       const role = data?.user?.role || (username.includes('-T-') ? 'teacher' : 'admin');
-      if (role === 'student') {
+      if (role === 'student' || role === 'parent') {
         navigate('/student/dashboard');
+      } else if (role === 'driver' || role === 'attendant') {
+        navigate('/transport/trips');
+      } else if (role === 'transport_manager') {
+        navigate('/transport');
+      } else if (role === 'hostel_warden') {
+        navigate('/hostel');
+      } else if (role === 'mess_manager') {
+        navigate('/hostel/mess');
+      } else if (role === 'security_gatekeeper') {
+        navigate('/hostel/gate-passes');
       } else if (role === 'teacher' || role === 'staff') {
         navigate('/portal');
       } else {

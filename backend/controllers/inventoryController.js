@@ -1,98 +1,23 @@
 import { pool, query } from '../config/database.js';
 import { sanitizeScopeId } from '../middleware/authMiddleware.js';
+import {
+  generateDailyCode,
+  generateItemCode,
+  generateSupplierCode,
+  generateAssetTag,
+  auditLog,
+  resolveStoreId,
+  adjustStock,
+  resolveAllocationRecipientName,
+} from './inventory/inventoryHelpers.js';
 
-/**
- * Generate sequential daily document code: PREFIX-YYYYMMDD-XXXX
- */
-const generateDailyCode = async (prefixName, table, column) => {
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const prefix = `${prefixName}-${dateStr}-`;
-
-  const [latest] = await pool.query(
-    `SELECT \`${column}\` AS code FROM \`${table}\`
-     WHERE \`${column}\` LIKE ?
-     ORDER BY id DESC LIMIT 1`,
-    [`${prefix}%`]
-  );
-
-  let seq = 1;
-  if (latest && latest.length > 0 && latest[0].code) {
-    const parts = latest[0].code.split('-');
-    const lastSeq = parseInt(parts[parts.length - 1], 10);
-    if (!isNaN(lastSeq)) seq = lastSeq + 1;
-  }
-
-  return `${prefix}${String(seq).padStart(4, '0')}`;
-};
-
-const generateItemCode = async () => {
-  const [latest] = await pool.query(
-    `SELECT item_code FROM inventory_items WHERE item_code IS NOT NULL ORDER BY id DESC LIMIT 1`
-  );
-  let seq = 1;
-  if (latest.length > 0 && latest[0].item_code) {
-    const m = latest[0].item_code.match(/(\d+)$/);
-    if (m) seq = parseInt(m[1], 10) + 1;
-  }
-  return `ITM-${String(seq).padStart(5, '0')}`;
-};
-
-const generateSupplierCode = async () => {
-  const [latest] = await pool.query(
-    `SELECT supplier_code FROM inventory_suppliers WHERE supplier_code IS NOT NULL ORDER BY id DESC LIMIT 1`
-  );
-  let seq = 1;
-  if (latest.length > 0 && latest[0].supplier_code) {
-    const m = latest[0].supplier_code.match(/(\d+)$/);
-    if (m) seq = parseInt(m[1], 10) + 1;
-  }
-  return `SUP-${String(seq).padStart(4, '0')}`;
-};
-
-const auditLog = async (entityType, entityId, action, oldValues, newValues, userId, req) => {
-  try {
-    await query(
-      `INSERT INTO inventory_audit_trail (entity_type, entity_id, action, old_values, new_values, changed_by, ip_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        entityType,
-        entityId,
-        action,
-        oldValues ? JSON.stringify(oldValues) : null,
-        newValues ? JSON.stringify(newValues) : null,
-        userId || null,
-        req?.ip || null,
-      ]
-    );
-  } catch (e) {
-    console.error('[Audit] Failed to log:', e.message);
-  }
-};
+export * from './inventory/procurementAssetController.js';
 
 /** Recompute available_qty = quantity - reserved_qty for a stock row */
 const refreshAvailable = async (itemId, branchId, conn = pool) => {
   await conn.query(
-    `UPDATE inventory_branch_stock SET available_qty = quantity - reserved_qty WHERE item_id = ? AND branch_id = ?`,
+    `UPDATE inventory_branch_stock SET available_qty = GREATEST(0, quantity - reserved_qty) WHERE item_id = ? AND branch_id = ?`,
     [itemId, branchId]
-  );
-};
-
-const adjustStock = async ({ itemId, branchId, delta, movementType, referenceType = null, referenceId = null, batchNo = null, expiryDate = null, reason = null, notes = null, userId = null }, conn = pool) => {
-  // Upsert stock row — quantity is updated first, so available uses the NEW quantity
-  await conn.query(
-    `INSERT INTO inventory_branch_stock (item_id, branch_id, quantity, reserved_qty, available_qty)
-     VALUES (?, ?, GREATEST(0, ?), 0, GREATEST(0, ?))
-     ON DUPLICATE KEY UPDATE
-       quantity = GREATEST(0, quantity + ?),
-       available_qty = GREATEST(0, quantity - reserved_qty)`,
-    [itemId, branchId, delta, delta, delta]
-  );
-
-  await conn.query(
-    `INSERT INTO inventory_stock_movements
-     (item_id, branch_id, movement_type, quantity, reference_type, reference_id, batch_no, expiry_date, reason, notes, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [itemId, branchId, movementType, Math.abs(delta), referenceType, referenceId, batchNo, expiryDate, reason, notes, userId]
   );
 };
 
@@ -234,19 +159,20 @@ export const createSupplier = async (req, res, next) => {
     const b = req.body;
     if (!b.name) return res.status(400).json({ message: 'Supplier name is required' });
     const supplierCode = b.supplier_code || (await generateSupplierCode());
+    const catIds = Array.isArray(b.category_ids) ? JSON.stringify(b.category_ids) : (b.category_ids || null);
     const result = await query(
       `INSERT INTO inventory_suppliers
-       (supplier_code, name, contact_person, phone, alt_phone, email, address_line1, address_line2, city, state, pincode, gstin, pan,
-        bank_name, bank_account_no, bank_ifsc, payment_terms_days, credit_limit, rating, status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (supplier_code, name, contact_person, phone, alt_phone, email, address_line1, address_line2, city, state, pincode, gstin, tax_id, pan,
+        bank_name, bank_account_no, bank_ifsc, payment_terms_days, credit_limit, rating, status, notes, category_ids)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         supplierCode, b.name.trim(), b.contact_person || null, b.phone || null, b.alt_phone || null,
         b.email || null, b.address_line1 || null, b.address_line2 || null, b.city || null, b.state || null,
-        b.pincode || null, b.gstin || null, b.pan || null, b.bank_name || null, b.bank_account_no || null,
+        b.pincode || null, b.gstin || null, b.tax_id || b.gstin || null, b.pan || null, b.bank_name || null, b.bank_account_no || null,
         b.bank_ifsc || null, b.payment_terms_days !== undefined ? Number(b.payment_terms_days) : 30,
         b.credit_limit !== undefined && b.credit_limit !== '' ? Number(b.credit_limit) : null,
         b.rating !== undefined && b.rating !== '' ? Number(b.rating) : null,
-        b.status || 'active', b.notes || null,
+        b.status || 'active', b.notes || null, catIds,
       ]
     );
     await auditLog('supplier', result.insertId, 'create', null, { ...b, supplier_code: supplierCode }, req.user?.id, req);
@@ -261,9 +187,13 @@ export const updateSupplier = async (req, res, next) => {
     const b = req.body;
     const fields = [];
     const params = [];
-    const allowed = ['name','contact_person','phone','alt_phone','email','address_line1','address_line2','city','state','pincode','gstin','pan','bank_name','bank_account_no','bank_ifsc','notes','status'];
+    const allowed = ['name','contact_person','phone','alt_phone','email','address_line1','address_line2','city','state','pincode','gstin','tax_id','pan','bank_name','bank_account_no','bank_ifsc','notes','status'];
     for (const k of allowed) {
       if (b[k] !== undefined) { fields.push(`${k} = ?`); params.push(b[k]); }
+    }
+    if (b.category_ids !== undefined) {
+      fields.push('category_ids = ?');
+      params.push(Array.isArray(b.category_ids) ? JSON.stringify(b.category_ids) : (b.category_ids || null));
     }
     if (b.payment_terms_days !== undefined) { fields.push('payment_terms_days = ?'); params.push(Number(b.payment_terms_days)); }
     if (b.credit_limit !== undefined) { fields.push('credit_limit = ?'); params.push(b.credit_limit === '' ? null : Number(b.credit_limit)); }
@@ -306,13 +236,14 @@ export const getSupplierStockHistory = async (req, res, next) => {
 // ============ ITEMS ============
 export const getItems = async (req, res, next) => {
   try {
-    const { search, category_id, status, low_stock } = req.query;
+    const { search, category_id, status, low_stock, tracking_mode } = req.query;
     const branch_id = req.scope?.branchId ?? sanitizeScopeId(req.query.branch_id);
     let sql = `
       SELECT i.*,
              c.name AS category_name,
              u.name AS unit_name, u.symbol AS unit_symbol,
              s.name AS supplier_name,
+             st.name AS default_store_name,
              COALESCE(bs.quantity, 0) AS stock_qty,
              COALESCE(bs.reserved_qty, 0) AS reserved_qty,
              COALESCE(bs.available_qty, 0) AS available_qty
@@ -320,6 +251,7 @@ export const getItems = async (req, res, next) => {
       LEFT JOIN inventory_categories c ON i.category_id = c.id
       LEFT JOIN inventory_units u ON i.unit_id = u.id
       LEFT JOIN inventory_suppliers s ON i.supplier_id = s.id
+      LEFT JOIN inventory_stores st ON i.default_store_id = st.id
       LEFT JOIN inventory_branch_stock bs ON bs.item_id = i.id ${branch_id ? 'AND bs.branch_id = ?' : ''}
       WHERE 1=1`;
     const params = [];
@@ -330,6 +262,7 @@ export const getItems = async (req, res, next) => {
       params.push(s, s, s, s);
     }
     if (category_id) { sql += ` AND i.category_id = ?`; params.push(category_id); }
+    if (tracking_mode) { sql += ` AND i.tracking_mode = ?`; params.push(tracking_mode); }
     if (status) { sql += ` AND i.status = ?`; params.push(status); }
     if (low_stock === 'true') { sql += ` AND COALESCE(bs.quantity,0) <= i.reorder_level`; }
     sql += ` ORDER BY i.name ASC`;
@@ -372,19 +305,27 @@ export const createItem = async (req, res, next) => {
     const itemCode = b.item_code || (await generateItemCode());
     const result = await query(
       `INSERT INTO inventory_items
-       (item_code, name, category_id, unit_id, supplier_id, description, brand, model_no, barcode, hscode,
+       (item_code, name, category_id, unit_id, supplier_id, tracking_mode, default_store_id, description, brand, model_no, barcode, hscode,
         reorder_level, reorder_qty, safety_stock, unit_cost, selling_price, min_selling_price,
-        tax_rate, tax_code, hsn_code, image_url, is_perishable, shelf_life_days, storage_conditions,
-        weight_kg, dimensions_length, dimensions_width, dimensions_height, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        tax_rate, tax_code, hsn_code, image_url, is_perishable, shelf_life_days, useful_life_months, depreciation_method, depreciation_rate, salvage_value, warranty_months, amc_applicable,
+        storage_conditions, weight_kg, dimensions_length, dimensions_width, dimensions_height, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         itemCode, b.name.trim(), b.category_id || null, b.unit_id || null, b.supplier_id || null,
+        b.tracking_mode === 'FIXED_ASSET' ? 'FIXED_ASSET' : 'CONSUMABLE',
+        b.default_store_id ? Number(b.default_store_id) : null,
         b.description || null, b.brand || null, b.model_no || null, b.barcode || null, b.hscode || null,
         Number(b.reorder_level) || 0, Number(b.reorder_qty) || 0, Number(b.safety_stock) || 0,
         Number(b.unit_cost) || 0, b.selling_price !== undefined && b.selling_price !== '' ? Number(b.selling_price) : null,
         b.min_selling_price !== undefined && b.min_selling_price !== '' ? Number(b.min_selling_price) : null,
         Number(b.tax_rate) || 0, b.tax_code || null, b.hsn_code || null, b.image_url || null,
         b.is_perishable ? 1 : 0, b.shelf_life_days ? Number(b.shelf_life_days) : null,
+        b.useful_life_months ? Number(b.useful_life_months) : null,
+        b.depreciation_method || 'none',
+        b.depreciation_rate !== undefined && b.depreciation_rate !== '' ? Number(b.depreciation_rate) : null,
+        Number(b.salvage_value) || 0,
+        b.warranty_months ? Number(b.warranty_months) : null,
+        b.amc_applicable ? 1 : 0,
         b.storage_conditions || null, b.weight_kg ? Number(b.weight_kg) : null,
         b.dimensions_length ? Number(b.dimensions_length) : null,
         b.dimensions_width ? Number(b.dimensions_width) : null,
@@ -404,15 +345,16 @@ export const updateItem = async (req, res, next) => {
     const b = req.body;
     const fields = [];
     const params = [];
-    const strFields = ['name','category_id','unit_id','supplier_id','description','brand','model_no','barcode','hscode','tax_code','hsn_code','image_url','storage_conditions','status'];
+    const strFields = ['name','category_id','unit_id','supplier_id','tracking_mode','default_store_id','depreciation_method','description','brand','model_no','barcode','hscode','tax_code','hsn_code','image_url','storage_conditions','status'];
     for (const k of strFields) {
       if (b[k] !== undefined) { fields.push(`${k} = ?`); params.push(b[k] === '' ? null : b[k]); }
     }
-    const numFields = ['reorder_level','reorder_qty','safety_stock','unit_cost','selling_price','min_selling_price','tax_rate','shelf_life_days','weight_kg','dimensions_length','dimensions_width','dimensions_height'];
+    const numFields = ['reorder_level','reorder_qty','safety_stock','unit_cost','selling_price','min_selling_price','tax_rate','shelf_life_days','useful_life_months','depreciation_rate','salvage_value','warranty_months','weight_kg','dimensions_length','dimensions_width','dimensions_height'];
     for (const k of numFields) {
       if (b[k] !== undefined) { fields.push(`${k} = ?`); params.push(b[k] === '' ? null : Number(b[k])); }
     }
     if (b.is_perishable !== undefined) { fields.push('is_perishable = ?'); params.push(b.is_perishable ? 1 : 0); }
+    if (b.amc_applicable !== undefined) { fields.push('amc_applicable = ?'); params.push(b.amc_applicable ? 1 : 0); }
     if (fields.length === 0) return res.json({ success: true });
     params.push(req.params.id);
     await query(`UPDATE inventory_items SET ${fields.join(', ')} WHERE id = ?`, params);
@@ -487,16 +429,19 @@ export const getPOs = async (req, res, next) => {
     const branch_id = req.scope?.branchId ?? sanitizeScopeId(req.query.branch_id);
     let sql = `
       SELECT po.*, s.name AS supplier_name, s.supplier_code, b.name AS branch_name,
+             st.name AS store_name, pr.pr_number,
              (SELECT COUNT(*) FROM inventory_purchase_order_items WHERE po_id = po.id) AS item_count
       FROM inventory_purchase_orders po
       JOIN inventory_suppliers s ON po.supplier_id = s.id
       LEFT JOIN branches b ON po.branch_id = b.id
+      LEFT JOIN inventory_stores st ON po.store_id = st.id
+      LEFT JOIN inventory_purchase_requisitions pr ON po.pr_id = pr.id
       WHERE 1=1`;
     const params = [];
     if (status) { sql += ` AND po.status = ?`; params.push(status); }
     if (branch_id) { sql += ` AND po.branch_id = ?`; params.push(branch_id); }
     if (supplier_id) { sql += ` AND po.supplier_id = ?`; params.push(supplier_id); }
-    if (search) { sql += ` AND (po.po_number LIKE ? OR s.name LIKE ?)`; const s = `%${search}%`; params.push(s, s); }
+    if (search) { sql += ` AND (po.po_number LIKE ? OR s.name LIKE ? OR pr.pr_number LIKE ?)`; const s = `%${search}%`; params.push(s, s, s); }
     sql += ` ORDER BY po.created_at DESC`;
     const rows = await query(sql, params);
     res.json({ success: true, purchase_orders: rows });
@@ -507,16 +452,18 @@ export const getPOById = async (req, res, next) => {
   try {
     const po = await query(
       `SELECT po.*, s.name AS supplier_name, s.supplier_code, s.contact_person, s.phone, s.email, s.address_line1, s.city, s.state, s.pincode, s.gstin,
-              b.name AS branch_name
+              b.name AS branch_name, st.name AS store_name, pr.pr_number
        FROM inventory_purchase_orders po
        JOIN inventory_suppliers s ON po.supplier_id = s.id
        LEFT JOIN branches b ON po.branch_id = b.id
+       LEFT JOIN inventory_stores st ON po.store_id = st.id
+       LEFT JOIN inventory_purchase_requisitions pr ON po.pr_id = pr.id
        WHERE po.id = ?`,
       [req.params.id]
     );
     if (po.length === 0) return res.status(404).json({ message: 'PO not found' });
     const items = await query(
-      `SELECT poi.*, i.name AS item_name, i.item_code, u.symbol AS unit_symbol
+      `SELECT poi.*, i.name AS item_name, i.item_code, i.tracking_mode, u.symbol AS unit_symbol
        FROM inventory_purchase_order_items poi
        JOIN inventory_items i ON poi.item_id = i.id
        LEFT JOIN inventory_units u ON i.unit_id = u.id
@@ -560,15 +507,18 @@ export const createPO = async (req, res, next) => {
       return { ...it, qty, price, taxRate, lineTotal, lineTax };
     });
     const totalAmount = subtotal + taxAmount;
+    const validInitStatuses = ['draft', 'approved', 'sent'];
+    const initStatus = validInitStatuses.includes(b.status) ? b.status : 'draft';
 
     const [poRes] = await conn.query(
       `INSERT INTO inventory_purchase_orders
-       (po_number, branch_id, supplier_id, order_date, expected_date, status, subtotal, tax_amount, total_amount,
+       (po_number, pr_id, branch_id, store_id, supplier_id, order_date, expected_date, status, subtotal, tax_amount, total_amount,
         payment_terms, shipping_address, billing_address, remarks, created_by)
-       VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        poNumber, Number(b.branch_id), Number(b.supplier_id), b.order_date,
-        b.expected_date || null, subtotal, taxAmount, totalAmount,
+        poNumber, b.pr_id ? Number(b.pr_id) : null, Number(b.branch_id),
+        b.store_id ? Number(b.store_id) : null, Number(b.supplier_id), b.order_date,
+        b.expected_date || null, initStatus, subtotal, taxAmount, totalAmount,
         b.payment_terms || null, b.shipping_address || null, b.billing_address || null,
         b.remarks || null, req.user?.id || null,
       ]
@@ -656,13 +606,27 @@ export const updatePO = async (req, res, next) => {
 export const updatePOStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
-    const valid = ['draft', 'sent', 'partial_received', 'received', 'cancelled'];
+    const valid = ['draft', 'approved', 'sent', 'partial_received', 'received', 'closed', 'cancelled'];
     if (!valid.includes(status)) return res.status(400).json({ message: 'Invalid status' });
     const existing = await query('SELECT * FROM inventory_purchase_orders WHERE id = ?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ message: 'PO not found' });
     await query('UPDATE inventory_purchase_orders SET status = ? WHERE id = ?', [status, req.params.id]);
     await auditLog('purchase_order', req.params.id, 'status_change', existing[0], { status }, req.user?.id, req);
-    res.json({ success: true });
+    res.json({ success: true, status });
+  } catch (e) { next(e); }
+};
+
+export const approvePO = async (req, res, next) => {
+  try {
+    const existing = await query('SELECT * FROM inventory_purchase_orders WHERE id = ?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ message: 'PO not found' });
+    if (existing[0].status !== 'draft') return res.status(400).json({ message: 'Only draft POs can be approved' });
+    await query(
+      `UPDATE inventory_purchase_orders SET status = 'approved', approved_by = ?, approved_date = NOW() WHERE id = ?`,
+      [req.user?.id || null, req.params.id]
+    );
+    await auditLog('purchase_order', req.params.id, 'status_change', existing[0], { status: 'approved' }, req.user?.id, req);
+    res.json({ success: true, status: 'approved' });
   } catch (e) { next(e); }
 };
 
@@ -670,10 +634,25 @@ export const sendPO = async (req, res, next) => {
   try {
     const existing = await query('SELECT * FROM inventory_purchase_orders WHERE id = ?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ message: 'PO not found' });
-    if (existing[0].status !== 'draft') return res.status(400).json({ message: 'Only draft POs can be sent' });
+    if (!['draft', 'approved'].includes(existing[0].status)) {
+      return res.status(400).json({ message: 'Only draft or approved POs can be sent' });
+    }
     await query(`UPDATE inventory_purchase_orders SET status = 'sent' WHERE id = ?`, [req.params.id]);
     await auditLog('purchase_order', req.params.id, 'status_change', existing[0], { status: 'sent' }, req.user?.id, req);
-    res.json({ success: true });
+    res.json({ success: true, status: 'sent' });
+  } catch (e) { next(e); }
+};
+
+export const closePO = async (req, res, next) => {
+  try {
+    const existing = await query('SELECT * FROM inventory_purchase_orders WHERE id = ?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ message: 'PO not found' });
+    if (!['partial_received', 'received'].includes(existing[0].status)) {
+      return res.status(400).json({ message: 'Only received or partially received POs can be closed' });
+    }
+    await query(`UPDATE inventory_purchase_orders SET status = 'closed' WHERE id = ?`, [req.params.id]);
+    await auditLog('purchase_order', req.params.id, 'status_change', existing[0], { status: 'closed' }, req.user?.id, req);
+    res.json({ success: true, status: 'closed' });
   } catch (e) { next(e); }
 };
 
@@ -681,10 +660,10 @@ export const cancelPO = async (req, res, next) => {
   try {
     const existing = await query('SELECT * FROM inventory_purchase_orders WHERE id = ?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ message: 'PO not found' });
-    if (existing[0].status === 'received') return res.status(400).json({ message: 'Cannot cancel a fully received PO' });
+    if (['received', 'closed'].includes(existing[0].status)) return res.status(400).json({ message: 'Cannot cancel a received or closed PO' });
     await query(`UPDATE inventory_purchase_orders SET status = 'cancelled' WHERE id = ?`, [req.params.id]);
     await auditLog('purchase_order', req.params.id, 'status_change', existing[0], { status: 'cancelled' }, req.user?.id, req);
-    res.json({ success: true });
+    res.json({ success: true, status: 'cancelled' });
   } catch (e) { next(e); }
 };
 
@@ -702,49 +681,157 @@ export const deletePO = async (req, res, next) => {
 };
 
 // ============ GOODS RECEIPT ============
+const processAcceptedGRN = async (conn, grnRow, userId) => {
+  const [grnItems] = await conn.query(
+    `SELECT gri.*, i.tracking_mode, i.unit_cost AS item_unit_cost, i.salvage_value, i.useful_life_months,
+            i.depreciation_method, i.depreciation_rate, i.warranty_months, i.default_store_id, i.model_no
+     FROM inventory_goods_receipt_items gri
+     JOIN inventory_items i ON gri.item_id = i.id
+     WHERE gri.grn_id = ?`,
+    [grnRow.id]
+  );
+
+  const createdAssets = [];
+  const targetStoreId = await resolveStoreId(grnRow.branch_id, grnRow.store_id, conn);
+
+  for (const gi of grnItems) {
+    const accepted = Number(gi.quantity_accepted) || 0;
+    if (accepted <= 0) continue;
+
+    const unitCost = Number(gi.unit_price) || Number(gi.item_unit_cost) || 0;
+    await adjustStock({
+      itemId: gi.item_id,
+      branchId: grnRow.branch_id,
+      storeId: targetStoreId || gi.default_store_id || null,
+      delta: accepted,
+      movementType: 'in',
+      referenceType: 'grn',
+      referenceId: grnRow.id,
+      batchNo: gi.batch_no,
+      expiryDate: gi.expiry_date,
+      unitCost,
+      reason: `GRN ${grnRow.grn_number}`,
+      userId,
+    }, conn);
+
+    // Auto-generate Fixed Asset registry records if item tracking_mode === 'FIXED_ASSET'
+    if (gi.tracking_mode === 'FIXED_ASSET') {
+      const count = Math.max(1, Math.floor(accepted));
+      const serials = (gi.serial_numbers || '')
+        .split(/[\n,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      let warrantyExpiry = null;
+      if (gi.warranty_months && Number(gi.warranty_months) > 0) {
+        const d = new Date(grnRow.receipt_date || Date.now());
+        d.setMonth(d.getMonth() + Number(gi.warranty_months));
+        warrantyExpiry = d.toISOString().slice(0, 10);
+      }
+
+      for (let idx = 0; idx < count; idx++) {
+        const assetTag = await generateAssetTag(conn);
+        const [aRes] = await conn.query(
+          `INSERT INTO inventory_assets
+           (asset_tag, barcode_value, item_id, branch_id, store_id, grn_id, serial_number, model_no, purchase_date, purchase_value,
+            salvage_value, useful_life_months, depreciation_method, depreciation_rate, warranty_expiry, status, condition_grade, notes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available', 'new', ?)`,
+          [
+            assetTag,
+            assetTag,
+            gi.item_id,
+            grnRow.branch_id,
+            targetStoreId || gi.default_store_id || null,
+            grnRow.id,
+            serials[idx] || null,
+            gi.model_no || null,
+            grnRow.receipt_date || new Date().toISOString().slice(0, 10),
+            unitCost,
+            Number(gi.salvage_value) || 0,
+            Number(gi.useful_life_months) || 60,
+            gi.depreciation_method && gi.depreciation_method !== 'none' ? gi.depreciation_method : 'straight_line',
+            Number(gi.depreciation_rate) || 15,
+            warrantyExpiry,
+            `Auto-capitalized via ${grnRow.grn_number}`,
+          ]
+        );
+        createdAssets.push({ id: aRes.insertId, asset_tag: assetTag, item_id: gi.item_id });
+      }
+    }
+
+    if (gi.po_item_id) {
+      await conn.query(
+        `UPDATE inventory_purchase_order_items SET received_qty = received_qty + ? WHERE id = ?`,
+        [accepted, gi.po_item_id]
+      );
+    }
+  }
+
+  if (grnRow.po_id) {
+    const [poItems] = await conn.query(
+      `SELECT quantity, received_qty FROM inventory_purchase_order_items WHERE po_id = ?`,
+      [grnRow.po_id]
+    );
+    const allReceived = poItems.length > 0 && poItems.every((p) => Number(p.received_qty) >= Number(p.quantity));
+    const anyReceived = poItems.some((p) => Number(p.received_qty) > 0);
+    const newPoStatus = allReceived ? 'received' : (anyReceived ? 'partial_received' : 'sent');
+    await conn.query('UPDATE inventory_purchase_orders SET status = ? WHERE id = ?', [newPoStatus, grnRow.po_id]);
+  }
+
+  return createdAssets;
+};
+
 export const getGRNs = async (req, res, next) => {
   try {
-    const { status, po_id } = req.query;
+    const { status, po_id, search } = req.query;
     const branch_id = req.scope?.branchId ?? sanitizeScopeId(req.query.branch_id);
     let sql = `
-      SELECT gr.*, po.po_number, s.name AS supplier_name, b.name AS branch_name,
+      SELECT gr.*, po.po_number, s.name AS supplier_name, b.name AS branch_name, st.name AS store_name,
              (SELECT COUNT(*) FROM inventory_goods_receipt_items WHERE grn_id = gr.id) AS item_count
       FROM inventory_goods_receipt gr
       LEFT JOIN inventory_purchase_orders po ON gr.po_id = po.id
       LEFT JOIN inventory_suppliers s ON po.supplier_id = s.id
       LEFT JOIN branches b ON gr.branch_id = b.id
+      LEFT JOIN inventory_stores st ON gr.store_id = st.id
       WHERE 1=1`;
     const params = [];
     if (status) { sql += ` AND gr.status = ?`; params.push(status); }
     if (branch_id) { sql += ` AND gr.branch_id = ?`; params.push(branch_id); }
     if (po_id) { sql += ` AND gr.po_id = ?`; params.push(po_id); }
+    if (search) { sql += ` AND (gr.grn_number LIKE ? OR po.po_number LIKE ? OR s.name LIKE ?)`; const q = `%${search}%`; params.push(q, q, q); }
     sql += ` ORDER BY gr.created_at DESC`;
     const rows = await query(sql, params);
-    res.json({ success: true, grns: rows });
+    res.json({ success: true, grns: rows, goods_receipts: rows });
   } catch (e) { next(e); }
 };
 
 export const getGRNById = async (req, res, next) => {
   try {
     const grn = await query(
-      `SELECT gr.*, po.po_number, s.name AS supplier_name, b.name AS branch_name
+      `SELECT gr.*, po.po_number, s.name AS supplier_name, b.name AS branch_name, st.name AS store_name,
+              COALESCE((SELECT SUM(gri.quantity_accepted * gri.unit_price) FROM inventory_goods_receipt_items gri WHERE gri.grn_id = gr.id), 0) AS total_value
        FROM inventory_goods_receipt gr
        LEFT JOIN inventory_purchase_orders po ON gr.po_id = po.id
        LEFT JOIN inventory_suppliers s ON po.supplier_id = s.id
        LEFT JOIN branches b ON gr.branch_id = b.id
+       LEFT JOIN inventory_stores st ON gr.store_id = st.id
        WHERE gr.id = ?`,
       [req.params.id]
     );
     if (grn.length === 0) return res.status(404).json({ message: 'GRN not found' });
     const items = await query(
-      `SELECT gri.*, i.name AS item_name, i.item_code, u.symbol AS unit_symbol
+      `SELECT gri.*, i.name AS item_name, i.item_code, i.tracking_mode, u.symbol AS unit_symbol
        FROM inventory_goods_receipt_items gri
        JOIN inventory_items i ON gri.item_id = i.id
        LEFT JOIN inventory_units u ON i.unit_id = u.id
        WHERE gri.grn_id = ?`,
       [req.params.id]
     );
-    res.json({ success: true, grn: grn[0], items });
+    const assets = await query(
+      `SELECT id, asset_tag, serial_number, item_id, purchase_value, status FROM inventory_assets WHERE grn_id = ?`,
+      [req.params.id]
+    );
+    res.json({ success: true, grn: grn[0], goods_receipt: grn[0], items, assets });
   } catch (e) { next(e); }
 };
 
@@ -752,45 +839,81 @@ export const createGRN = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     const b = req.body;
-    if (!b.branch_id || !b.receipt_date) {
-      conn.release();
-      return res.status(400).json({ message: 'Branch and receipt date are required' });
+    const poId = b.po_id || b.purchase_order_id || null;
+    let branchId = b.branch_id ? Number(b.branch_id) : null;
+    let storeId = b.store_id ? Number(b.store_id) : null;
+
+    if (poId && (!branchId || !storeId)) {
+      const poRows = await query('SELECT branch_id, store_id FROM inventory_purchase_orders WHERE id = ?', [Number(poId)]);
+      if (poRows.length > 0) {
+        if (!branchId) branchId = poRows[0].branch_id;
+        if (!storeId) storeId = poRows[0].store_id;
+      }
     }
+    if (!branchId) branchId = req.scope?.branchId || req.user?.branch_id || 2;
+    const receiptDate = b.receipt_date || new Date().toISOString().slice(0, 10);
+
     if (!Array.isArray(b.items) || b.items.length === 0) {
       conn.release();
       return res.status(400).json({ message: 'At least one item is required' });
     }
 
-    const grnNumber = await generateDailyCode('GRN', 'inventory_goods_receipt', 'grn_number');
+    const grnNumber = await generateDailyCode('GRN', 'inventory_goods_receipt', 'grn_number', conn);
+    const resolvedStore = await resolveStoreId(branchId, storeId, conn);
 
     await conn.beginTransaction();
 
     const [grnRes] = await conn.query(
-      `INSERT INTO inventory_goods_receipt (grn_number, po_id, branch_id, receipt_date, received_by, status, remarks)
-       VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
-      [grnNumber, b.po_id || null, Number(b.branch_id), b.receipt_date, req.user?.id || null, b.remarks || null]
+      `INSERT INTO inventory_goods_receipt
+       (grn_number, po_id, branch_id, store_id, receipt_date, received_by, received_by_name, invoice_number, invoice_date, delivery_challan_number, delivery_challan_date, status, remarks, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      [
+        grnNumber, poId ? Number(poId) : null, branchId, resolvedStore, receiptDate,
+        req.user?.id || null, b.received_by_name || req.user?.name || null,
+        b.invoice_number || null, b.invoice_date || null,
+        b.delivery_challan_number || null, b.delivery_challan_date || null,
+        b.remarks || null, b.notes || null,
+      ]
     );
     const grnId = grnRes.insertId;
 
     for (const it of b.items) {
+      const qtyRec = Number(it.quantity_received) || 0;
+      let qtyAcc = it.quantity_accepted !== undefined ? Number(it.quantity_accepted) : null;
+      let qtyRej = Number(it.quantity_rejected) || 0;
+      let qtyDmg = Number(it.quantity_damaged) || 0;
+      if (qtyAcc === null) {
+        if (it.quality_status === 'rejected') { qtyAcc = 0; qtyRej = qtyRej || qtyRec; }
+        else if (it.quality_status === 'damaged') { qtyAcc = 0; qtyDmg = qtyDmg || qtyRec; }
+        else { qtyAcc = Math.max(0, qtyRec - qtyRej - qtyDmg); }
+      }
       await conn.query(
         `INSERT INTO inventory_goods_receipt_items
-         (grn_id, po_item_id, item_id, quantity_received, quantity_accepted, quantity_rejected, batch_no, expiry_date, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (grn_id, po_item_id, item_id, quantity_received, quantity_accepted, quantity_rejected, quantity_damaged, unit_price, tax_rate, batch_no, expiry_date, serial_numbers, notes, inspection_notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           grnId, it.po_item_id || null, Number(it.item_id),
-          Number(it.quantity_received) || 0,
-          Number(it.quantity_accepted) || 0,
-          Number(it.quantity_rejected) || 0,
-          it.batch_no || null, it.expiry_date || null, it.notes || null,
+          qtyRec, qtyAcc, qtyRej, qtyDmg,
+          Number(it.unit_price) || 0, Number(it.tax_rate) || 0,
+          it.batch_no || it.batch_number || null, it.expiry_date || null,
+          it.serial_numbers || it.serial_number || null,
+          it.notes || null, it.inspection_notes || null,
         ]
       );
     }
 
+    let createdAssets = [];
+    let finalStatus = 'pending';
+    if (b.auto_accept === true) {
+      await conn.query(`UPDATE inventory_goods_receipt SET status = 'accepted' WHERE id = ?`, [grnId]);
+      createdAssets = await processAcceptedGRN(conn, { id: grnId, grn_number: grnNumber, po_id: poId ? Number(poId) : null, branch_id: branchId, store_id: resolvedStore, receipt_date: receiptDate }, req.user?.id);
+      finalStatus = 'accepted';
+    }
+
     await conn.commit();
     conn.release();
-    await auditLog('goods_receipt', grnId, 'create', null, { grn_number: grnNumber }, req.user?.id, req);
-    res.status(201).json({ success: true, id: grnId, grn_number: grnNumber });
+    await auditLog('goods_receipt', grnId, 'create', null, { grn_number: grnNumber, status: finalStatus }, req.user?.id, req);
+    res.status(201).json({ success: true, id: grnId, grn_number: grnNumber, status: finalStatus, created_assets: createdAssets });
   } catch (e) {
     await conn.rollback();
     conn.release();
@@ -801,7 +924,7 @@ export const createGRN = async (req, res, next) => {
 export const inspectGRN = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
-    const { status, items } = req.body; // status: 'accepted' or 'rejected', items: [{id, quantity_accepted, quantity_rejected, batch_no, expiry_date}]
+    const { status, items } = req.body;
     const grn = await query('SELECT * FROM inventory_goods_receipt WHERE id = ?', [req.params.id]);
     if (grn.length === 0) { conn.release(); return res.status(404).json({ message: 'GRN not found' }); }
     if (grn[0].status !== 'pending' && grn[0].status !== 'inspected') {
@@ -815,9 +938,25 @@ export const inspectGRN = async (req, res, next) => {
       for (const it of items) {
         await conn.query(
           `UPDATE inventory_goods_receipt_items SET
-             quantity_accepted = ?, quantity_rejected = ?, batch_no = COALESCE(?, batch_no), expiry_date = COALESCE(?, expiry_date)
+             quantity_accepted = COALESCE(?, quantity_accepted),
+             quantity_rejected = COALESCE(?, quantity_rejected),
+             quantity_damaged = COALESCE(?, quantity_damaged),
+             batch_no = COALESCE(?, batch_no),
+             expiry_date = COALESCE(?, expiry_date),
+             serial_numbers = COALESCE(?, serial_numbers),
+             inspection_notes = COALESCE(?, inspection_notes)
            WHERE id = ? AND grn_id = ?`,
-          [Number(it.quantity_accepted) || 0, Number(it.quantity_rejected) || 0, it.batch_no || null, it.expiry_date || null, it.id, req.params.id]
+          [
+            it.quantity_accepted !== undefined ? Number(it.quantity_accepted) : null,
+            it.quantity_rejected !== undefined ? Number(it.quantity_rejected) : null,
+            it.quantity_damaged !== undefined ? Number(it.quantity_damaged) : null,
+            it.batch_no || null,
+            it.expiry_date || null,
+            it.serial_numbers || null,
+            it.inspection_notes || null,
+            it.id,
+            req.params.id,
+          ]
         );
       }
     }
@@ -825,54 +964,15 @@ export const inspectGRN = async (req, res, next) => {
     const newStatus = status === 'rejected' ? 'rejected' : 'accepted';
     await conn.query('UPDATE inventory_goods_receipt SET status = ? WHERE id = ?', [newStatus, req.params.id]);
 
-    // If accepted, update stock and PO received quantities
+    let createdAssets = [];
     if (newStatus === 'accepted') {
-      const grnItems = await conn.query(
-        `SELECT * FROM inventory_goods_receipt_items WHERE grn_id = ?`,
-        [req.params.id]
-      );
-      for (const gi of grnItems[0]) {
-        const accepted = Number(gi.quantity_accepted) || 0;
-        if (accepted > 0) {
-          await adjustStock({
-            itemId: gi.item_id,
-            branchId: grn[0].branch_id,
-            delta: accepted,
-            movementType: 'in',
-            referenceType: 'grn',
-            referenceId: grn[0].id,
-            batchNo: gi.batch_no,
-            expiryDate: gi.expiry_date,
-            userId: req.user?.id,
-          }, conn);
-
-          // Update PO item received qty
-          if (gi.po_item_id) {
-            await conn.query(
-              `UPDATE inventory_purchase_order_items SET received_qty = received_qty + ? WHERE id = ?`,
-              [accepted, gi.po_item_id]
-            );
-          }
-        }
-      }
-
-      // Update PO status
-      if (grn[0].po_id) {
-        const poItems = await conn.query(
-          `SELECT quantity, received_qty FROM inventory_purchase_order_items WHERE po_id = ?`,
-          [grn[0].po_id]
-        );
-        const allReceived = poItems[0].every((p) => Number(p.received_qty) >= Number(p.quantity));
-        const anyReceived = poItems[0].some((p) => Number(p.received_qty) > 0);
-        const newPoStatus = allReceived ? 'received' : (anyReceived ? 'partial_received' : 'sent');
-        await conn.query('UPDATE inventory_purchase_orders SET status = ? WHERE id = ?', [newPoStatus, grn[0].po_id]);
-      }
+      createdAssets = await processAcceptedGRN(conn, grn[0], req.user?.id);
     }
 
     await conn.commit();
     conn.release();
     await auditLog('goods_receipt', req.params.id, 'status_change', grn[0], { status: newStatus }, req.user?.id, req);
-    res.json({ success: true, status: newStatus });
+    res.json({ success: true, status: newStatus, created_assets: createdAssets });
   } catch (e) {
     await conn.rollback();
     conn.release();
@@ -883,23 +983,28 @@ export const inspectGRN = async (req, res, next) => {
 // ============ STOCK MOVEMENTS ============
 export const getMovements = async (req, res, next) => {
   try {
-    const { item_id, movement_type, reference_type, from_date, to_date } = req.query;
+    const { item_id, store_id, movement_type, reference_type, from_date, to_date, search } = req.query;
     const branch_id = req.scope?.branchId ?? sanitizeScopeId(req.query.branch_id);
     let sql = `
       SELECT m.*, i.name AS item_name, i.item_code, b.name AS branch_name,
-             u.name AS user_name, u.username
+             st.name AS store_name, st2.name AS to_store_name,
+             u.name AS user_name, u.name AS created_by_name, u.username
        FROM inventory_stock_movements m
        JOIN inventory_items i ON m.item_id = i.id
        LEFT JOIN branches b ON m.branch_id = b.id
+       LEFT JOIN inventory_stores st ON m.store_id = st.id
+       LEFT JOIN inventory_stores st2 ON m.to_store_id = st2.id
        LEFT JOIN users u ON m.created_by = u.id
        WHERE 1=1`;
     const params = [];
     if (item_id) { sql += ` AND m.item_id = ?`; params.push(item_id); }
     if (branch_id) { sql += ` AND m.branch_id = ?`; params.push(branch_id); }
+    if (store_id) { sql += ` AND m.store_id = ?`; params.push(store_id); }
     if (movement_type) { sql += ` AND m.movement_type = ?`; params.push(movement_type); }
     if (reference_type) { sql += ` AND m.reference_type = ?`; params.push(reference_type); }
     if (from_date) { sql += ` AND DATE(m.created_at) >= ?`; params.push(from_date); }
     if (to_date) { sql += ` AND DATE(m.created_at) <= ?`; params.push(to_date); }
+    if (search) { sql += ` AND (i.name LIKE ? OR i.item_code LIKE ? OR m.reason LIKE ? OR m.batch_no LIKE ?)`; const q = `%${search}%`; params.push(q, q, q, q); }
     sql += ` ORDER BY m.created_at DESC LIMIT 500`;
     const rows = await query(sql, params);
     res.json({ success: true, movements: rows });
@@ -914,6 +1019,35 @@ export const getMovementById = async (req, res, next) => {
   } catch (e) { next(e); }
 };
 
+export const createOpeningStock = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    const b = req.body;
+    if (!b.item_id || !b.branch_id || !b.quantity) {
+      conn.release();
+      return res.status(400).json({ message: 'Item, branch and quantity are required' });
+    }
+    await conn.beginTransaction();
+    await adjustStock({
+      itemId: Number(b.item_id),
+      branchId: Number(b.branch_id),
+      storeId: b.store_id ? Number(b.store_id) : null,
+      delta: Number(b.quantity),
+      movementType: 'opening',
+      referenceType: 'opening',
+      batchNo: b.batch_no || b.batch_number || null,
+      expiryDate: b.expiry_date || null,
+      unitCost: Number(b.unit_cost) || 0,
+      reason: b.reason || 'Opening Stock Balance',
+      notes: b.notes || null,
+      userId: req.user?.id,
+    }, conn);
+    await conn.commit();
+    conn.release();
+    res.status(201).json({ success: true });
+  } catch (e) { await conn.rollback(); conn.release(); next(e); }
+};
+
 export const createStockIn = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
@@ -925,7 +1059,10 @@ export const createStockIn = async (req, res, next) => {
     await conn.beginTransaction();
     await adjustStock({
       itemId: Number(b.item_id), branchId: Number(b.branch_id),
+      storeId: b.store_id ? Number(b.store_id) : null,
       delta: Number(b.quantity), movementType: 'in', referenceType: 'manual',
+      batchNo: b.batch_no || b.batch_number || null, expiryDate: b.expiry_date || null,
+      unitCost: Number(b.unit_cost) || 0,
       reason: b.reason || null, notes: b.notes || null, userId: req.user?.id,
     }, conn);
     await conn.commit();
@@ -944,10 +1081,10 @@ export const createStockOut = async (req, res, next) => {
     }
     const qty = Number(b.quantity);
     const stock = await conn.query(
-      'SELECT quantity FROM inventory_branch_stock WHERE item_id = ? AND branch_id = ?',
+      'SELECT available_qty FROM inventory_branch_stock WHERE item_id = ? AND branch_id = ?',
       [Number(b.item_id), Number(b.branch_id)]
     );
-    const available = stock[0].length > 0 ? Number(stock[0][0].quantity) : 0;
+    const available = stock[0].length > 0 ? Number(stock[0][0].available_qty) : 0;
     if (qty > available) {
       conn.release();
       return res.status(400).json({ message: `Insufficient stock. Available: ${available}` });
@@ -955,8 +1092,56 @@ export const createStockOut = async (req, res, next) => {
     await conn.beginTransaction();
     await adjustStock({
       itemId: Number(b.item_id), branchId: Number(b.branch_id),
+      storeId: b.store_id ? Number(b.store_id) : null,
       delta: -qty, movementType: 'out', referenceType: 'manual',
+      batchNo: b.batch_no || b.batch_number || null,
+      unitCost: Number(b.unit_cost) || 0,
       reason: b.reason || null, notes: b.notes || null, userId: req.user?.id,
+    }, conn);
+    await conn.commit();
+    conn.release();
+    res.status(201).json({ success: true });
+  } catch (e) { await conn.rollback(); conn.release(); next(e); }
+};
+
+export const createStockReturn = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    const b = req.body;
+    if (!b.item_id || !b.branch_id || !b.quantity) {
+      conn.release();
+      return res.status(400).json({ message: 'Item, branch and quantity are required' });
+    }
+    await conn.beginTransaction();
+    await adjustStock({
+      itemId: Number(b.item_id), branchId: Number(b.branch_id),
+      storeId: b.store_id ? Number(b.store_id) : null,
+      delta: Number(b.quantity), movementType: 'return_in', referenceType: 'manual',
+      batchNo: b.batch_no || b.batch_number || null,
+      reason: b.reason || 'Returned to store', notes: b.notes || null, userId: req.user?.id,
+    }, conn);
+    await conn.commit();
+    conn.release();
+    res.status(201).json({ success: true });
+  } catch (e) { await conn.rollback(); conn.release(); next(e); }
+};
+
+export const createWriteOff = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    const b = req.body;
+    if (!b.item_id || !b.branch_id || !b.quantity) {
+      conn.release();
+      return res.status(400).json({ message: 'Item, branch and quantity are required' });
+    }
+    const qty = Number(b.quantity);
+    await conn.beginTransaction();
+    await adjustStock({
+      itemId: Number(b.item_id), branchId: Number(b.branch_id),
+      storeId: b.store_id ? Number(b.store_id) : null,
+      delta: -qty, movementType: 'write_off', referenceType: 'manual',
+      batchNo: b.batch_no || b.batch_number || null,
+      reason: b.reason || 'Write-off / Obsolete', notes: b.notes || null, userId: req.user?.id,
     }, conn);
     await conn.commit();
     conn.release();
@@ -968,26 +1153,30 @@ export const createAdjustment = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     const b = req.body;
-    if (!b.item_id || !b.branch_id || b.new_quantity === undefined) {
+    const newQtyRaw = b.new_quantity !== undefined ? b.new_quantity : b.quantity;
+    if (!b.item_id || !b.branch_id || newQtyRaw === undefined) {
       conn.release();
       return res.status(400).json({ message: 'Item, branch and new quantity are required' });
     }
     const itemId = Number(b.item_id);
     const branchId = Number(b.branch_id);
-    const newQty = Number(b.new_quantity);
+    const newQty = Number(newQtyRaw);
     const stock = await conn.query(
       'SELECT quantity FROM inventory_branch_stock WHERE item_id = ? AND branch_id = ?',
       [itemId, branchId]
     );
     const current = stock[0].length > 0 ? Number(stock[0][0].quantity) : 0;
-    const diff = newQty - current;
+    const diff = b.movement_type === 'increase' ? Math.abs(newQty)
+      : b.movement_type === 'decrease' ? -Math.abs(newQty)
+      : (newQty - current);
     if (diff === 0) {
       conn.release();
       return res.json({ success: true, message: 'No change in quantity' });
     }
     await conn.beginTransaction();
     await adjustStock({
-      itemId, branchId, delta: diff, movementType: 'adjustment', referenceType: 'manual',
+      itemId, branchId, storeId: b.store_id ? Number(b.store_id) : null,
+      delta: diff, movementType: 'adjustment', referenceType: 'manual',
       reason: b.reason || null, notes: b.notes || null, userId: req.user?.id,
     }, conn);
     await conn.commit();
@@ -1000,64 +1189,83 @@ export const createBranchTransfer = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     const b = req.body;
-    if (!b.item_id || !b.from_branch_id || !b.to_branch_id || !b.quantity) {
+    const transferItems = Array.isArray(b.items) && b.items.length > 0
+      ? b.items
+      : [{ item_id: b.item_id, quantity: b.quantity, unit_cost: b.unit_cost, batch_number: b.batch_number }];
+    if (!b.from_branch_id || !b.to_branch_id || transferItems.some((l) => !l.item_id || !l.quantity)) {
       conn.release();
-      return res.status(400).json({ message: 'Item, from branch, to branch and quantity are required' });
+      return res.status(400).json({ message: 'From branch, to branch, items and quantities are required' });
     }
-    if (Number(b.from_branch_id) === Number(b.to_branch_id)) {
-      conn.release();
-      return res.status(400).json({ message: 'From and to branches must be different' });
-    }
-    const qty = Number(b.quantity);
-    const itemId = Number(b.item_id);
     const fromBranch = Number(b.from_branch_id);
     const toBranch = Number(b.to_branch_id);
-
-    const stock = await conn.query(
-      'SELECT quantity FROM inventory_branch_stock WHERE item_id = ? AND branch_id = ?',
-      [itemId, fromBranch]
-    );
-    const available = stock[0].length > 0 ? Number(stock[0][0].quantity) : 0;
-    if (qty > available) {
+    const fromStoreId = b.from_store_id ? Number(b.from_store_id) : null;
+    const toStoreId = b.to_store_id ? Number(b.to_store_id) : null;
+    if (fromBranch === toBranch && (!fromStoreId || !toStoreId || fromStoreId === toStoreId)) {
       conn.release();
-      return res.status(400).json({ message: `Insufficient stock at source branch. Available: ${available}` });
+      return res.status(400).json({ message: 'Source and destination branch/store must be different' });
     }
 
     await conn.beginTransaction();
-    await adjustStock({
-      itemId, branchId: fromBranch, delta: -qty, movementType: 'transfer_out',
-      referenceType: 'transfer', reason: b.reason || null, notes: b.notes || null, userId: req.user?.id,
-    }, conn);
-    await adjustStock({
-      itemId, branchId: toBranch, delta: qty, movementType: 'transfer_in',
-      referenceType: 'transfer', reason: b.reason || null, notes: b.notes || null, userId: req.user?.id,
-    }, conn);
+    for (const line of transferItems) {
+      const qty = Number(line.quantity);
+      const itemId = Number(line.item_id);
+      const stock = await conn.query(
+        'SELECT available_qty FROM inventory_branch_stock WHERE item_id = ? AND branch_id = ?',
+        [itemId, fromBranch]
+      );
+      const available = stock[0].length > 0 ? Number(stock[0][0].available_qty) : 0;
+      if (qty > available) {
+        await conn.rollback();
+        conn.release();
+        return res.status(400).json({ message: `Insufficient stock at source. Available: ${available}` });
+      }
+      await adjustStock({
+        itemId, branchId: fromBranch, storeId: fromStoreId, toStoreId, delta: -qty,
+        movementType: 'transfer_out', referenceType: 'transfer',
+        batchNo: line.batch_number || null, unitCost: Number(line.unit_cost) || 0,
+        reason: b.reason || null, notes: b.notes || null, userId: req.user?.id,
+      }, conn);
+      await adjustStock({
+        itemId, branchId: toBranch, storeId: toStoreId, toStoreId: fromStoreId, delta: qty,
+        movementType: 'transfer_in', referenceType: 'transfer',
+        batchNo: line.batch_number || null, unitCost: Number(line.unit_cost) || 0,
+        reason: b.reason || null, notes: b.notes || null, userId: req.user?.id,
+      }, conn);
+    }
     await conn.commit();
     conn.release();
     res.status(201).json({ success: true });
   } catch (e) { await conn.rollback(); conn.release(); next(e); }
 };
 
-// ============ ALLOCATIONS ============
+// ============ ALLOCATIONS (ISSUE / RETURN TO DEPT, CLASS, STAFF, STUDENT) ============
 export const getAllocations = async (req, res, next) => {
   try {
-    const { item_id, allocated_to_type, allocated_to_id, status } = req.query;
+    const { item_id, store_id, allocated_to_type, allocation_type, allocated_to_id, status, search } = req.query;
     const branch_id = req.scope?.branchId ?? sanitizeScopeId(req.query.branch_id);
+    const typeFilter = allocated_to_type || allocation_type;
     let sql = `
-      SELECT a.*, i.name AS item_name, i.item_code, b.name AS branch_name,
-             u.name AS allocated_by_name
+      SELECT a.*, a.allocated_to_type AS allocation_type, a.allocated_to_id AS allocation_id,
+             a.allocated_date AS allocation_date,
+             COALESCE(a.recipient_name, a.purpose) AS allocation_name,
+             (a.quantity * a.unit_cost) AS total_value,
+             i.name AS item_name, i.item_code, i.tracking_mode,
+             b.name AS branch_name, st.name AS store_name, u.name AS allocated_by_name
        FROM inventory_allocations a
        JOIN inventory_items i ON a.item_id = i.id
        LEFT JOIN branches b ON a.branch_id = b.id
+       LEFT JOIN inventory_stores st ON a.store_id = st.id
        LEFT JOIN users u ON a.allocated_by = u.id
        WHERE 1=1`;
     const params = [];
     if (item_id) { sql += ` AND a.item_id = ?`; params.push(item_id); }
     if (branch_id) { sql += ` AND a.branch_id = ?`; params.push(branch_id); }
-    if (allocated_to_type) { sql += ` AND a.allocated_to_type = ?`; params.push(allocated_to_type); }
+    if (store_id) { sql += ` AND a.store_id = ?`; params.push(store_id); }
+    if (typeFilter) { sql += ` AND a.allocated_to_type = ?`; params.push(typeFilter); }
     if (allocated_to_id) { sql += ` AND a.allocated_to_id = ?`; params.push(allocated_to_id); }
     if (status) { sql += ` AND a.status = ?`; params.push(status); }
-    sql += ` ORDER BY a.allocated_date DESC`;
+    if (search) { sql += ` AND (i.name LIKE ? OR a.allocation_no LIKE ? OR a.recipient_name LIKE ?)`; const q = `%${search}%`; params.push(q, q, q); }
+    sql += ` ORDER BY a.allocated_date DESC, a.id DESC`;
     const rows = await query(sql, params);
     res.json({ success: true, allocations: rows });
   } catch (e) { next(e); }
@@ -1065,7 +1273,20 @@ export const getAllocations = async (req, res, next) => {
 
 export const getAllocationById = async (req, res, next) => {
   try {
-    const rows = await query('SELECT * FROM inventory_allocations WHERE id = ?', [req.params.id]);
+    const rows = await query(
+      `SELECT a.*, a.allocated_to_type AS allocation_type, a.allocated_to_id AS allocation_id,
+              a.allocated_date AS allocation_date,
+              COALESCE(a.recipient_name, a.purpose) AS allocation_name,
+              (a.quantity * a.unit_cost) AS total_value,
+              i.name AS item_name, i.item_code, b.name AS branch_name, st.name AS store_name, u.name AS allocated_by_name
+       FROM inventory_allocations a
+       JOIN inventory_items i ON a.item_id = i.id
+       LEFT JOIN branches b ON a.branch_id = b.id
+       LEFT JOIN inventory_stores st ON a.store_id = st.id
+       LEFT JOIN users u ON a.allocated_by = u.id
+       WHERE a.id = ?`,
+      [req.params.id]
+    );
     if (rows.length === 0) return res.status(404).json({ message: 'Allocation not found' });
     res.json({ success: true, allocation: rows[0] });
   } catch (e) { next(e); }
@@ -1075,18 +1296,23 @@ export const createAllocation = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     const b = req.body;
-    if (!b.item_id || !b.branch_id || !b.allocated_to_type || !b.allocated_to_id || !b.quantity) {
+    const targetType = b.allocated_to_type || b.allocation_type;
+    const targetId = b.allocated_to_id ?? b.allocation_id ?? 0;
+    const allocDate = b.allocated_date || b.allocation_date || new Date().toISOString().slice(0, 10);
+
+    if (!b.item_id || !b.branch_id || !targetType || !b.quantity) {
       conn.release();
-      return res.status(400).json({ message: 'Item, branch, target type, target id and quantity are required' });
+      return res.status(400).json({ message: 'Item, branch, target type and quantity are required' });
     }
-    const validTypes = ['department', 'class', 'section'];
-    if (!validTypes.includes(b.allocated_to_type)) {
+    const validTypes = ['department', 'class', 'section', 'staff', 'student', 'event'];
+    if (!validTypes.includes(targetType)) {
       conn.release();
       return res.status(400).json({ message: 'Invalid allocation target type' });
     }
     const qty = Number(b.quantity);
     const itemId = Number(b.item_id);
     const branchId = Number(b.branch_id);
+    const storeId = await resolveStoreId(branchId, b.store_id, conn);
 
     const stock = await conn.query(
       'SELECT available_qty FROM inventory_branch_stock WHERE item_id = ? AND branch_id = ?',
@@ -1098,27 +1324,42 @@ export const createAllocation = async (req, res, next) => {
       return res.status(400).json({ message: `Insufficient available stock. Available: ${available}` });
     }
 
+    const allocNo = await generateDailyCode('ALC', 'inventory_allocations', 'allocation_no', conn);
+    const recipientName = await resolveAllocationRecipientName(targetType, targetId, b.recipient_name || b.purpose);
+
     await conn.beginTransaction();
 
-    // Reserve stock
+    // Reserve stock at branch & store level
     await conn.query(
-      `UPDATE inventory_branch_stock SET reserved_qty = reserved_qty + ?, available_qty = available_qty - ?
+      `UPDATE inventory_branch_stock SET reserved_qty = reserved_qty + ?, available_qty = GREATEST(0, available_qty - ?)
        WHERE item_id = ? AND branch_id = ?`,
       [qty, qty, itemId, branchId]
     );
+    if (storeId) {
+      await conn.query(
+        `UPDATE inventory_store_stock SET reserved_qty = reserved_qty + ?, available_qty = GREATEST(0, available_qty - ?)
+         WHERE item_id = ? AND store_id = ? LIMIT 1`,
+        [qty, qty, itemId, storeId]
+      );
+    }
 
     const [res2] = await conn.query(
       `INSERT INTO inventory_allocations
-       (item_id, branch_id, allocated_to_type, allocated_to_id, quantity, unit_cost, allocated_date, allocated_by, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
-      [itemId, branchId, b.allocated_to_type, Number(b.allocated_to_id), qty,
-       Number(b.unit_cost) || 0, b.allocated_date || new Date().toISOString().slice(0, 10), req.user?.id || null]
+       (allocation_no, item_id, branch_id, store_id, allocated_to_type, allocated_to_id, recipient_name, purpose,
+        quantity, unit_cost, batch_number, expiry_date, allocated_date, expected_return_date, allocated_by, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
+      [
+        allocNo, itemId, branchId, storeId, targetType, Number(targetId) || 0,
+        recipientName, b.purpose || null, qty, Number(b.unit_cost) || 0,
+        b.batch_number || null, b.expiry_date || null, allocDate, b.expected_return_date || null,
+        req.user?.id || null,
+      ]
     );
 
     await conn.commit();
     conn.release();
-    await auditLog('allocation', res2.insertId, 'create', null, b, req.user?.id, req);
-    res.status(201).json({ success: true, id: res2.insertId });
+    await auditLog('allocation', res2.insertId, 'create', null, { ...b, allocation_no: allocNo }, req.user?.id, req);
+    res.status(201).json({ success: true, id: res2.insertId, allocation_no: allocNo });
   } catch (e) { await conn.rollback(); conn.release(); next(e); }
 };
 
@@ -1136,10 +1377,62 @@ export const returnAllocation = async (req, res, next) => {
        WHERE item_id = ? AND branch_id = ?`,
       [qty, qty, alloc[0].item_id, alloc[0].branch_id]
     );
+    if (alloc[0].store_id) {
+      await conn.query(
+        `UPDATE inventory_store_stock SET reserved_qty = GREATEST(0, reserved_qty - ?), available_qty = available_qty + ?
+         WHERE item_id = ? AND store_id = ? LIMIT 1`,
+        [qty, qty, alloc[0].item_id, alloc[0].store_id]
+      );
+    }
     await conn.query(
-      `UPDATE inventory_allocations SET status = 'returned', return_date = ? WHERE id = ?`,
-      [new Date().toISOString().slice(0, 10), req.params.id]
+      `UPDATE inventory_allocations SET status = 'returned', return_date = ?, return_notes = ? WHERE id = ?`,
+      [new Date().toISOString().slice(0, 10), req.body?.return_notes || null, req.params.id]
     );
+    await conn.commit();
+    conn.release();
+    await auditLog('allocation', req.params.id, 'status_change', alloc[0], { status: 'returned' }, req.user?.id, req);
+    res.json({ success: true, status: 'returned' });
+  } catch (e) { await conn.rollback(); conn.release(); next(e); }
+};
+
+export const updateAllocationStatus = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    const { status } = req.body;
+    const alloc = await query('SELECT * FROM inventory_allocations WHERE id = ?', [req.params.id]);
+    if (alloc.length === 0) { conn.release(); return res.status(404).json({ message: 'Allocation not found' }); }
+    const a = alloc[0];
+    if (a.status !== 'active') { conn.release(); return res.status(400).json({ message: `Allocation is already ${a.status}` }); }
+
+    const qty = Number(a.quantity);
+    await conn.beginTransaction();
+    if (status === 'completed' || status === 'issued') {
+      // Release reservation AND post immutable ledger issue-out entry
+      await conn.query(
+        `UPDATE inventory_branch_stock SET reserved_qty = GREATEST(0, reserved_qty - ?) WHERE item_id = ? AND branch_id = ?`,
+        [qty, a.item_id, a.branch_id]
+      );
+      if (a.store_id) {
+        await conn.query(
+          `UPDATE inventory_store_stock SET reserved_qty = GREATEST(0, reserved_qty - ?) WHERE item_id = ? AND store_id = ? LIMIT 1`,
+          [qty, a.item_id, a.store_id]
+        );
+      }
+      await adjustStock({
+        itemId: a.item_id,
+        branchId: a.branch_id,
+        storeId: a.store_id,
+        delta: -qty,
+        movementType: 'out',
+        referenceType: 'allocation',
+        referenceId: a.id,
+        batchNo: a.batch_number,
+        unitCost: Number(a.unit_cost) || 0,
+        reason: `Issued (${a.allocated_to_type}: ${a.recipient_name || a.allocation_no})`,
+        userId: req.user?.id,
+      }, conn);
+    }
+    await conn.query(`UPDATE inventory_allocations SET status = 'returned', return_date = ? WHERE id = ?`, [new Date().toISOString().slice(0, 10), a.id]);
     await conn.commit();
     conn.release();
     res.json({ success: true });
@@ -1159,6 +1452,13 @@ export const deleteAllocation = async (req, res, next) => {
          WHERE item_id = ? AND branch_id = ?`,
         [qty, qty, alloc[0].item_id, alloc[0].branch_id]
       );
+      if (alloc[0].store_id) {
+        await conn.query(
+          `UPDATE inventory_store_stock SET reserved_qty = GREATEST(0, reserved_qty - ?), available_qty = available_qty + ?
+           WHERE item_id = ? AND store_id = ? LIMIT 1`,
+          [qty, qty, alloc[0].item_id, alloc[0].store_id]
+        );
+      }
       await conn.commit();
     }
     conn.release();
@@ -1269,19 +1569,23 @@ export const getInventoryDashboard = async (req, res, next) => {
   try {
     const branchId = req.scope?.branchId ?? sanitizeScopeId(req.query.branch_id);
 
+    const kpiParams = branchId ? [branchId] : [];
     const [kpis] = await query(
       `SELECT
         (SELECT COUNT(*) FROM inventory_items WHERE status = 'active') AS total_items,
         (SELECT COUNT(*) FROM inventory_items i
           JOIN inventory_branch_stock bs ON bs.item_id = i.id ${branchId ? 'AND bs.branch_id = ?' : ''}
           WHERE i.status = 'active' AND bs.quantity <= i.reorder_level) AS low_stock_count,
-        (SELECT COUNT(*) FROM inventory_purchase_orders WHERE status IN ('draft','sent','partial_received')) AS pending_pos,
+        (SELECT COUNT(*) FROM inventory_purchase_orders WHERE status IN ('draft','approved','sent','partial_received')) AS pending_pos,
+        (SELECT COUNT(*) FROM inventory_purchase_requisitions WHERE status = 'pending_approval') AS pending_prs,
         (SELECT COUNT(*) FROM inventory_goods_receipt WHERE status = 'pending') AS pending_grns,
         (SELECT COUNT(*) FROM inventory_damaged_items) AS damaged_count,
-        (SELECT COUNT(*) FROM inventory_allocations WHERE status = 'active') AS active_allocations`
+        (SELECT COUNT(*) FROM inventory_allocations WHERE status = 'active') AS active_allocations,
+        (SELECT COUNT(*) FROM inventory_assets WHERE status != 'disposed') AS total_assets,
+        (SELECT COUNT(*) FROM inventory_stock_audits WHERE status IN ('in_progress','submitted')) AS open_audits`,
+      kpiParams
     );
 
-    // Re-run low stock count with branch filter properly
     const lowStock = await query(
       `SELECT i.id, i.name, i.item_code, bs.quantity, i.reorder_level, c.name AS category_name
        FROM inventory_items i
@@ -1290,6 +1594,45 @@ export const getInventoryDashboard = async (req, res, next) => {
        WHERE i.status = 'active' AND bs.quantity <= i.reorder_level
        ${branchId ? 'AND bs.branch_id = ?' : ''}
        ORDER BY bs.quantity ASC LIMIT 20`,
+      branchId ? [branchId] : []
+    );
+
+    const expiringBatches = await query(
+      `SELECT ss.id, ss.item_id, i.name AS item_name, i.item_code, ss.batch_no, ss.expiry_date, ss.quantity,
+              st.name AS store_name, DATEDIFF(ss.expiry_date, CURDATE()) AS days_left
+       FROM inventory_store_stock ss
+       JOIN inventory_items i ON ss.item_id = i.id
+       LEFT JOIN inventory_stores st ON ss.store_id = st.id
+       WHERE ss.quantity > 0 AND ss.expiry_date IS NOT NULL
+         AND ss.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 45 DAY)
+         ${branchId ? 'AND ss.branch_id = ?' : ''}
+       ORDER BY ss.expiry_date ASC LIMIT 20`,
+      branchId ? [branchId] : []
+    );
+
+    const warrantyAmcAlerts = await query(
+      `SELECT a.id, a.asset_tag, i.name AS item_name, a.location_room, a.warranty_expiry, a.amc_expiry
+       FROM inventory_assets a
+       JOIN inventory_items i ON a.item_id = i.id
+       WHERE a.status != 'disposed'
+         AND ((a.warranty_expiry IS NOT NULL AND a.warranty_expiry <= DATE_ADD(CURDATE(), INTERVAL 45 DAY))
+           OR (a.amc_expiry IS NOT NULL AND a.amc_expiry <= DATE_ADD(CURDATE(), INTERVAL 45 DAY)))
+         ${branchId ? 'AND a.branch_id = ?' : ''}
+       ORDER BY LEAST(COALESCE(a.warranty_expiry,'9999-12-31'), COALESCE(a.amc_expiry,'9999-12-31')) ASC LIMIT 20`,
+      branchId ? [branchId] : []
+    );
+
+    const storeValuation = await query(
+      `SELECT s.id, s.store_code, s.name AS store_name, s.store_type, b.name AS branch_name,
+              COALESCE(SUM(ss.quantity), 0) AS total_qty,
+              COALESCE(SUM(ss.quantity * i.unit_cost), 0) AS total_value,
+              (SELECT COUNT(*) FROM inventory_assets a WHERE a.store_id = s.id AND a.status != 'disposed') AS asset_count
+       FROM inventory_stores s
+       LEFT JOIN branches b ON s.branch_id = b.id
+       LEFT JOIN inventory_store_stock ss ON ss.store_id = s.id
+       LEFT JOIN inventory_items i ON ss.item_id = i.id
+       WHERE s.status = 'active' ${branchId ? 'AND s.branch_id = ?' : ''}
+       GROUP BY s.id ORDER BY total_value DESC`,
       branchId ? [branchId] : []
     );
 
@@ -1318,10 +1661,11 @@ export const getInventoryDashboard = async (req, res, next) => {
     );
 
     const recentMovements = await query(
-      `SELECT m.*, i.name AS item_name, b.name AS branch_name
+      `SELECT m.*, i.name AS item_name, b.name AS branch_name, st.name AS store_name
        FROM inventory_stock_movements m
        JOIN inventory_items i ON m.item_id = i.id
        LEFT JOIN branches b ON m.branch_id = b.id
+       LEFT JOIN inventory_stores st ON m.store_id = st.id
        ${branchId ? 'WHERE m.branch_id = ?' : ''}
        ORDER BY m.created_at DESC LIMIT 15`,
       branchId ? [branchId] : []
@@ -1332,7 +1676,7 @@ export const getInventoryDashboard = async (req, res, next) => {
        FROM inventory_purchase_orders po
        JOIN inventory_suppliers s ON po.supplier_id = s.id
        LEFT JOIN branches b ON po.branch_id = b.id
-       WHERE po.status IN ('draft','sent','partial_received')
+       WHERE po.status IN ('draft','approved','sent','partial_received')
        ${branchId ? 'AND po.branch_id = ?' : ''}
        ORDER BY po.created_at DESC LIMIT 10`,
       branchId ? [branchId] : []
@@ -1342,6 +1686,9 @@ export const getInventoryDashboard = async (req, res, next) => {
       success: true,
       kpis: kpis[0],
       low_stock: lowStock,
+      expiring_batches: expiringBatches,
+      warranty_amc_alerts: warrantyAmcAlerts,
+      store_valuation: storeValuation,
       stock_by_branch: stockByBranch,
       stock_by_category: stockByCategory,
       recent_movements: recentMovements,
@@ -1353,28 +1700,42 @@ export const getInventoryDashboard = async (req, res, next) => {
 // ============ REPORTS ============
 export const getStockReport = async (req, res, next) => {
   try {
-    const { branch_id, category_id, search } = req.query;
+    const { category_id, store_id, search } = req.query;
+    const branch_id = req.scope?.branchId ?? sanitizeScopeId(req.query.branch_id);
     let sql = `
-      SELECT i.id, i.item_code, i.name, i.barcode, c.name AS category_name,
+      SELECT i.id, i.item_code, i.name AS item_name, i.name, i.tracking_mode, i.barcode, c.name AS category_name,
              u.name AS unit_name, u.symbol AS unit_symbol,
              s.name AS supplier_name,
+             MAX(b.name) AS branch_name,
+             COALESCE(SUM(bs.quantity), 0) AS quantity,
              COALESCE(SUM(bs.quantity), 0) AS total_qty,
              COALESCE(SUM(bs.reserved_qty), 0) AS reserved_qty,
              COALESCE(SUM(bs.available_qty), 0) AS available_qty,
-             i.unit_cost, i.selling_price, i.reorder_level, i.status
+             i.unit_cost, i.selling_price, i.reorder_level, i.status,
+             COALESCE(SUM(bs.quantity), 0) * i.unit_cost AS stock_value
       FROM inventory_items i
       LEFT JOIN inventory_categories c ON i.category_id = c.id
       LEFT JOIN inventory_units u ON i.unit_id = u.id
       LEFT JOIN inventory_suppliers s ON i.supplier_id = s.id
-      LEFT JOIN inventory_branch_stock bs ON bs.item_id = i.id ${branch_id ? 'AND bs.branch_id = ?' : ''}
+      ${store_id
+        ? `LEFT JOIN inventory_store_stock bs ON bs.item_id = i.id AND bs.store_id = ? ${branch_id ? 'AND bs.branch_id = ?' : ''}`
+        : `LEFT JOIN inventory_branch_stock bs ON bs.item_id = i.id ${branch_id ? 'AND bs.branch_id = ?' : ''}`}
+      LEFT JOIN branches b ON bs.branch_id = b.id
       WHERE 1=1`;
     const params = [];
+    if (store_id) params.push(store_id);
     if (branch_id) params.push(branch_id);
     if (category_id) { sql += ` AND i.category_id = ?`; params.push(category_id); }
-    if (search) { sql += ` AND (i.name LIKE ? OR i.item_code LIKE ?)`; const s = `%${search}%`; params.push(s, s); }
+    if (search) { sql += ` AND (i.name LIKE ? OR i.item_code LIKE ?)`; const q = `%${search}%`; params.push(q, q); }
     sql += ` GROUP BY i.id ORDER BY i.name ASC`;
     const rows = await query(sql, params);
-    res.json({ success: true, items: rows });
+    const summary = rows.reduce((acc, r) => ({
+      total_items: acc.total_items + 1,
+      total_quantity: acc.total_quantity + (Number(r.quantity) || 0),
+      total_reserved: acc.total_reserved + (Number(r.reserved_qty) || 0),
+      total_value: acc.total_value + (Number(r.stock_value) || 0),
+    }), { total_items: 0, total_quantity: 0, total_reserved: 0, total_value: 0 });
+    res.json({ success: true, items: rows, summary });
   } catch (e) { next(e); }
 };
 

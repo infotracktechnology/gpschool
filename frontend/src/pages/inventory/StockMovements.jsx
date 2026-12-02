@@ -47,14 +47,15 @@ export const StockMovements = () => {
           </div>
           <select className={`${inputCls} md:w-48`} value={type} onChange={(e) => setType(e.target.value)}>
             <option value="">All Types</option>
-            <option value="stock_in">Stock In</option>
-            <option value="stock_out">Stock Out</option>
-            <option value="adjustment">Adjustment</option>
+            <option value="opening">Opening Stock</option>
+            <option value="in">Stock In / GRN</option>
+            <option value="out">Stock Out</option>
+            <option value="return_in">Return In</option>
+            <option value="adjustment">Audit Adjustment</option>
             <option value="transfer_out">Transfer Out</option>
             <option value="transfer_in">Transfer In</option>
-            <option value="grn">GRN</option>
-            <option value="damage">Damage</option>
-            <option value="return">Return</option>
+            <option value="damaged">Damaged</option>
+            <option value="write_off">Write-off</option>
           </select>
         </div>
 

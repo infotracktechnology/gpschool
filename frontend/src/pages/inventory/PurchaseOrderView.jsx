@@ -25,9 +25,17 @@ export const PurchaseOrderView = () => {
   const items = data.items || [];
   const grns = data.grns || [];
 
+  const handleApprove = async () => {
+    if (!window.confirm(`Approve ${po.po_number}?`)) return;
+    await inventoryService.approvePO(po.id); load();
+  };
   const handleSend = async () => {
     if (!window.confirm(`Send ${po.po_number}?`)) return;
     await inventoryService.sendPO(po.id); load();
+  };
+  const handleClose = async () => {
+    if (!window.confirm(`Close ${po.po_number}?`)) return;
+    await inventoryService.closePO(po.id); load();
   };
   const handleCancel = async () => {
     if (!window.confirm(`Cancel ${po.po_number}?`)) return;
@@ -39,14 +47,23 @@ export const PurchaseOrderView = () => {
       <PageHeader
         badge={po.po_number}
         title={`Purchase Order — ${po.supplier_name}`}
-        subtitle={`${po.branch_name || ''} • Ordered ${fmtDate(po.order_date)} • Expected ${fmtDate(po.expected_date)}`}
+        subtitle={`${po.branch_name || ''}${po.store_name ? ` (${po.store_name})` : ''} • Ordered ${fmtDate(po.order_date)} • Expected ${fmtDate(po.expected_date)}`}
         actions={
           <>
             <StatusBadge status={po.status} />
             {po.status === 'draft' && (
+              <button onClick={handleApprove} className="px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-xl">Approve PO</button>
+            )}
+            {(po.status === 'draft' || po.status === 'approved') && (
               <button onClick={handleSend} className={btnSecondary}><Send className="w-4 h-4" /> Send</button>
             )}
-            {(po.status === 'draft' || po.status === 'sent' || po.status === 'partial_received') && (
+            {(po.status === 'approved' || po.status === 'sent' || po.status === 'partial_received') && (
+              <button onClick={() => navigate(`/inventory/goods-receipt/new/${po.id}`)} className="px-3 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-xl">Receive GRN</button>
+            )}
+            {(po.status === 'partial_received' || po.status === 'received') && (
+              <button onClick={handleClose} className={btnSecondary}>Close PO</button>
+            )}
+            {(po.status === 'draft' || po.status === 'approved' || po.status === 'sent' || po.status === 'partial_received') && (
               <button onClick={handleCancel} className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-semibold rounded-xl flex items-center gap-2">
                 <XCircle className="w-4 h-4" /> Cancel
               </button>

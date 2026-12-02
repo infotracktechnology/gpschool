@@ -21,10 +21,10 @@ export const GoodsReceipt = () => {
       const bq = branchId ? { branch_id: branchId } : {};
       const [grnRes, poRes] = await Promise.all([
         inventoryService.getGRNs({ status, search, ...bq }),
-        inventoryService.getPOs({ status: 'sent', ...bq }),
+        inventoryService.getPOs(bq),
       ]);
-      if (grnRes.success) setGrns(grnRes.goods_receipts || []);
-      if (poRes.success) setPos(poRes.purchase_orders || []);
+      if (grnRes.success) setGrns(grnRes.goods_receipts || grnRes.grns || []);
+      if (poRes.success) setPos((poRes.purchase_orders || []).filter((p) => ['approved', 'sent', 'partial_received'].includes(p.status)));
     } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, [status, search, branchId]);
@@ -34,9 +34,9 @@ export const GoodsReceipt = () => {
       <PageHeader
         badge="Procurement"
         title="Goods Receipt Notes"
-        subtitle="Receive goods against purchase orders with quality inspection."
+        subtitle="Receive goods against purchase orders with quality inspection, batch tracking & Fixed Asset auto-tagging."
         actions={
-          <button onClick={() => navigate('/inventory/goods-receipt/new')} disabled={pos.length === 0} className={btnPrimary}>
+          <button onClick={() => navigate(pos[0] ? `/inventory/goods-receipt/new/${pos[0].id}` : '/inventory/goods-receipt/new')} className={btnPrimary}>
             <Plus className="w-4 h-4" /> New GRN
           </button>
         }
@@ -50,9 +50,10 @@ export const GoodsReceipt = () => {
           </div>
           <select className={`${inputCls} md:w-44`} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All Status</option>
-            <option value="draft">Draft</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="pending">Pending</option>
+            <option value="inspected">Inspected</option>
+            <option value="accepted">Accepted</option>
+            <option value="rejected">Rejected</option>
           </select>
         </div>
 

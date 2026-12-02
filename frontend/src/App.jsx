@@ -56,6 +56,7 @@ import { StaffAllocations } from './pages/staff/StaffAllocations';
 import { StaffAttendance } from './pages/staff/StaffAttendance';
 import { StaffLeaveManagement } from './pages/staff/StaffLeaveManagement';
 import { StaffPayroll } from './pages/staff/StaffPayroll';
+import { HrPayrollWorkspace } from './pages/hr/HrPayrollWorkspace';
 
 // Dedicated Student Web Portal Pages
 import { StudentLayout } from './components/layout/StudentLayout';
@@ -84,6 +85,7 @@ import { PortalPayslips } from './pages/portal/PortalPayslips';
 import { PortalStudentAttendance } from './pages/portal/PortalStudentAttendance';
 import { PortalConcerns } from './pages/portal/PortalConcerns';
 import { PortalVisitors } from './pages/portal/PortalVisitors';
+import { StaffEssHub } from './pages/portal/StaffEssHub';
 
 // Visitor Management Pages (Admin ERP - Modal-Free Architecture)
 import { VisitorDashboard } from './pages/visitors/VisitorDashboard';
@@ -154,8 +156,12 @@ import { AllocationForm } from './pages/inventory/AllocationForm';
 import { AllocationView } from './pages/inventory/AllocationView';
 import { DamagedItems } from './pages/inventory/DamagedItems';
 import { DamageReportForm, DamageInspectForm, DamageView } from './pages/inventory/DamagedItemsForms';
-import { InventoryStockReport, InventoryMovementReport, InventorySupplierReport, InventoryAllocationReport, InventoryDamageReport } from './pages/inventory/InventoryReports';
+import { InventoryStockReport, InventoryMovementReport, InventorySupplierReport, InventoryAllocationReport, InventoryDamageReport, InventoryLowStockReport, InventoryExpiringReport, InventoryPoPendingReport, InventoryFixedAssetsReport, InventoryDepreciationReport, InventoryMaintenanceReport } from './pages/inventory/InventoryReports';
 import { InventoryAuditTrail } from './pages/inventory/InventoryAuditTrail';
+import { InventoryStores } from './pages/inventory/InventoryStores';
+import { PurchaseRequisitions } from './pages/inventory/PurchaseRequisitions';
+import { FixedAssets } from './pages/inventory/FixedAssets';
+import { StockAudits } from './pages/inventory/StockAudits';
 import { TransportDashboard } from './pages/transport/TransportDashboard';
 import { TransportSettings } from './pages/transport/TransportSettings';
 import { VehicleTypes } from './pages/transport/VehicleTypes';
@@ -275,6 +281,8 @@ export default function App() {
             <Route path="staff/attendance" element={<StaffAttendance />} />
             <Route path="staff/leaves" element={<StaffLeaveManagement />} />
             <Route path="staff/payroll" element={<StaffPayroll />} />
+            <Route path="hr" element={<HrPayrollWorkspace />} />
+            <Route path="hr/:section" element={<HrPayrollWorkspace />} />
 
             {/* Concern Desk Route */}
             <Route path="concerns" element={<ConcernManagement />} />
@@ -350,6 +358,7 @@ export default function App() {
 
             {/* Inventory Management */}
             <Route path="inventory" element={<InventoryDashboard />} />
+            <Route path="inventory/stores" element={<InventoryStores />} />
             <Route path="inventory/categories" element={<InventoryCategories />} />
             <Route path="inventory/units" element={<InventoryUnits />} />
             <Route path="inventory/suppliers" element={<InventorySuppliers />} />
@@ -359,16 +368,21 @@ export default function App() {
             <Route path="inventory/items/new" element={<InventoryItemForm />} />
             <Route path="inventory/items/:id" element={<InventoryItemView />} />
             <Route path="inventory/items/:id/edit" element={<InventoryItemForm />} />
+            <Route path="inventory/purchase-requisitions" element={<PurchaseRequisitions />} />
             <Route path="inventory/purchase-orders" element={<PurchaseOrders />} />
             <Route path="inventory/purchase-orders/new" element={<PurchaseOrderForm />} />
             <Route path="inventory/purchase-orders/:id/edit" element={<PurchaseOrderForm />} />
             <Route path="inventory/purchase-orders/:id/view" element={<PurchaseOrderView />} />
             <Route path="inventory/goods-receipt" element={<GoodsReceipt />} />
+            <Route path="inventory/goods-receipt/new" element={<GoodsReceiptForm />} />
             <Route path="inventory/goods-receipt/new/:poId" element={<GoodsReceiptForm />} />
             <Route path="inventory/goods-receipt/:id/view" element={<GoodsReceiptView />} />
             <Route path="inventory/stock-movements" element={<StockMovements />} />
+            <Route path="inventory/stock/opening" element={<StockOperationForm mode="opening" />} />
             <Route path="inventory/stock/in" element={<StockOperationForm mode="in" />} />
             <Route path="inventory/stock/out" element={<StockOperationForm mode="out" />} />
+            <Route path="inventory/stock/return" element={<StockOperationForm mode="return" />} />
+            <Route path="inventory/stock/write-off" element={<StockOperationForm mode="write-off" />} />
             <Route path="inventory/stock/adjust" element={<StockOperationForm mode="adjust" />} />
             <Route path="inventory/stock/transfer/new" element={<StockTransferForm />} />
             <Route path="inventory/stock/transfer/:id" element={<StockTransferForm />} />
@@ -380,7 +394,15 @@ export default function App() {
             <Route path="inventory/damaged-items/new" element={<DamageReportForm />} />
             <Route path="inventory/damaged-items/:id/inspect" element={<DamageInspectForm />} />
             <Route path="inventory/damaged-items/:id/view" element={<DamageView />} />
+            <Route path="inventory/fixed-assets" element={<FixedAssets />} />
+            <Route path="inventory/stock-audits" element={<StockAudits />} />
             <Route path="inventory/reports/stock" element={<InventoryStockReport />} />
+            <Route path="inventory/reports/low-stock" element={<InventoryLowStockReport />} />
+            <Route path="inventory/reports/expiring-batches" element={<InventoryExpiringReport />} />
+            <Route path="inventory/reports/po-grn-pending" element={<InventoryPoPendingReport />} />
+            <Route path="inventory/reports/fixed-assets" element={<InventoryFixedAssetsReport />} />
+            <Route path="inventory/reports/depreciation" element={<InventoryDepreciationReport />} />
+            <Route path="inventory/reports/maintenance-spend" element={<InventoryMaintenanceReport />} />
             <Route path="inventory/reports/movement" element={<InventoryMovementReport />} />
             <Route path="inventory/reports/supplier" element={<InventorySupplierReport />} />
             <Route path="inventory/reports/allocation" element={<InventoryAllocationReport />} />
@@ -420,6 +442,7 @@ export default function App() {
             <Route path="attendance" element={<PortalAttendance />} />
             <Route path="classes" element={<PortalClasses />} />
             <Route path="payslips" element={<PortalPayslips />} />
+            <Route path="ess" element={<StaffEssHub />} />
             <Route path="concerns" element={<PortalConcerns />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

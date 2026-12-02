@@ -21,16 +21,17 @@ export const GoodsReceiptView = () => {
   if (loading) return <div className="p-6 text-sm text-slate-400">Loading...</div>;
   if (!data?.goods_receipt) return <div className="p-6"><EmptyState message="GRN not found" /></div>;
 
-  const g = data.goods_receipt;
+  const g = data.goods_receipt || data.grn;
   const items = data.items || [];
+  const assets = data.assets || [];
 
   const handleConfirm = async () => {
-    if (!window.confirm(`Confirm ${g.grn_number}? Stock will be updated.`)) return;
+    if (!window.confirm(`Accept & Post ${g.grn_number}? Stock ledger & fixed assets will be updated.`)) return;
     try { await inventoryService.confirmGRN(g.id); load(); }
     catch (err) { alert(err.message); }
   };
   const handleCancel = async () => {
-    if (!window.confirm(`Cancel ${g.grn_number}?`)) return;
+    if (!window.confirm(`Reject ${g.grn_number}?`)) return;
     try { await inventoryService.cancelGRN(g.id); load(); }
     catch (err) { alert(err.message); }
   };
@@ -39,17 +40,17 @@ export const GoodsReceiptView = () => {
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <PageHeader
         badge={g.grn_number}
-        title={`Goods Receipt — ${g.supplier_name}`}
-        subtitle={`${g.branch_name || ''} • ${g.po_number} • ${fmtDate(g.receipt_date)}`}
+        title={`Goods Receipt — ${g.supplier_name || 'Direct Receipt'}`}
+        subtitle={`${g.branch_name || ''}${g.store_name ? ` (${g.store_name})` : ''} • ${g.po_number || 'Direct'} • ${fmtDate(g.receipt_date)}`}
         actions={
           <>
             <StatusBadge status={g.status} />
-            {g.status === 'draft' && (
-              <button onClick={handleConfirm} className={btnSecondary}><CheckCircle className="w-4 h-4" /> Confirm</button>
+            {(g.status === 'pending' || g.status === 'inspected') && (
+              <button onClick={handleConfirm} className={btnSecondary}><CheckCircle className="w-4 h-4" /> Accept & Post Stock</button>
             )}
-            {g.status === 'draft' && (
+            {(g.status === 'pending' || g.status === 'inspected') && (
               <button onClick={handleCancel} className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-semibold rounded-xl flex items-center gap-2">
-                <XCircle className="w-4 h-4" /> Cancel
+                <XCircle className="w-4 h-4" /> Reject
               </button>
             )}
             <button onClick={() => window.print()} className={btnSecondary}><Printer className="w-4 h-4" /> Print</button>
@@ -98,10 +99,10 @@ export const GoodsReceiptView = () => {
                     </td>
                     <td className="py-2.5 text-right font-semibold">{Number(it.quantity_received)} {it.unit_symbol || ''}</td>
                     <td className="py-2.5 text-right text-slate-600">{fmtMoney(it.unit_price)}</td>
-                    <td className="py-2.5 text-xs text-slate-500">{it.batch_number || '—'}{it.expiry_date ? ` • exp ${fmtDate(it.expiry_date)}` : ''}</td>
-                    <td className="py-2.5"><StatusBadge status={it.quality_status} /></td>
-                    <td className="py-2.5 text-xs text-slate-500">{it.inspection_notes || '—'}</td>
-                    <td className="py-2.5 text-right font-bold">{fmtMoney(it.line_total)}</td>
+                    <td className="py-2.5 text-xs text-slate-500">{it.batch_no || it.batch_number || '—'}{it.expiry_date ? ` • exp ${fmtDate(it.expiry_date)}` : ''}</td>
+                    <td className="py-2.5"><StatusBadge status={Number(it.quantity_accepted) > 0 ? 'accepted' : Number(it.quantity_rejected) > 0 ? 'rejected' : 'pending'} /></td>
+                    <td className="py-2.5 text-xs text-slate-500">{it.inspection_notes || it.notes || '—'}</td>
+                    <td className="py-2.5 text-right font-bold">{fmtMoney((Number(it.quantity_accepted) || Number(it.quantity_received)) * Number(it.unit_price || 0))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -109,6 +110,19 @@ export const GoodsReceiptView = () => {
           </div>
         )}
       </div>
+
+      {assets.length > 0 && (
+        <div className={`${cardCls} p-5 border-indigo-200 bg-indigo-50/20`}>
+          <h3 className="text-sm font-bold text-indigo-900 mb-3">Auto-Generated Fixed Asset Tags ({assets.length})</h3>
+          <div className="flex flex-wrap gap-2">
+            {assets.map((a) => (
+              <span key={a.id} className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 font-mono text-xs font-bold text-indigo-800">
+                {a.asset_tag}{a.serial_number ? ` • S/N: ${a.serial_number}` : ''} ({fmtMoney(a.purchase_value)})
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

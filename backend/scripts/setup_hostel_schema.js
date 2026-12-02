@@ -15,12 +15,29 @@ const statements = [
     UNIQUE KEY uq_hostel_name (branch_id, academic_year_id, name),
     INDEX idx_hostel_scope (branch_id, academic_year_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS hostel_room_types (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id INT NOT NULL,
+    academic_year_id INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    ac_type ENUM('AC','Non-AC') NOT NULL DEFAULT 'Non-AC',
+    default_capacity INT NOT NULL DEFAULT 2,
+    fee_slab DECIMAL(12,2) NOT NULL DEFAULT 0,
+    caution_deposit DECIMAL(12,2) NOT NULL DEFAULT 0,
+    mess_monthly_fee DECIMAL(12,2) NOT NULL DEFAULT 0,
+    description TEXT NULL,
+    status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_hostel_rt_scope (branch_id, academic_year_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS hostel_wardens (
     id INT AUTO_INCREMENT PRIMARY KEY,
     branch_id INT NOT NULL,
     academic_year_id INT NOT NULL,
     hostel_id INT NOT NULL,
     staff_id INT NULL,
+    user_id INT NULL,
     name VARCHAR(160) NOT NULL,
     phone VARCHAR(30) NULL,
     email VARCHAR(160) NULL,
@@ -36,6 +53,7 @@ const statements = [
     academic_year_id INT NOT NULL,
     hostel_id INT NOT NULL,
     name VARCHAR(100) NOT NULL,
+    floor_count INT NOT NULL DEFAULT 1,
     status ENUM('active','inactive') NOT NULL DEFAULT 'active',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -60,9 +78,11 @@ const statements = [
     branch_id INT NOT NULL,
     academic_year_id INT NOT NULL,
     floor_id INT NOT NULL,
+    room_type_id INT NULL,
     room_number VARCHAR(40) NOT NULL,
     room_type VARCHAR(60) NULL,
     capacity INT NOT NULL DEFAULT 1,
+    asset_checklist TEXT NULL,
     status ENUM('active','inactive','maintenance') NOT NULL DEFAULT 'active',
     notes TEXT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -76,6 +96,8 @@ const statements = [
     academic_year_id INT NOT NULL,
     room_id INT NOT NULL,
     bed_number VARCHAR(40) NOT NULL,
+    label VARCHAR(80) NULL,
+    asset_notes VARCHAR(255) NULL,
     status ENUM('available','occupied','maintenance') NOT NULL DEFAULT 'available',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -89,9 +111,19 @@ const statements = [
     academic_year_id INT NOT NULL,
     student_id INT NOT NULL,
     bed_id INT NOT NULL,
+    academic_term VARCHAR(60) NULL,
+    dietary_preference VARCHAR(60) NULL DEFAULT 'veg',
+    allergies VARCHAR(255) NULL,
+    mess_subscribed TINYINT(1) NOT NULL DEFAULT 1,
     start_date DATE NOT NULL,
     end_date DATE NULL,
     status ENUM('active','completed','cancelled') NOT NULL DEFAULT 'active',
+    checkout_status ENUM('active','pending_clearance','cleared','cancelled') NOT NULL DEFAULT 'active',
+    asset_damage_check TEXT NULL,
+    damage_charge DECIMAL(12,2) NOT NULL DEFAULT 0,
+    dues_verified TINYINT(1) NOT NULL DEFAULT 0,
+    cleared_by INT NULL,
+    cleared_at DATETIME NULL,
     notes TEXT NULL,
     created_by INT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -99,6 +131,25 @@ const statements = [
     INDEX idx_hostel_allocations_scope (branch_id, academic_year_id),
     INDEX idx_hostel_allocations_student (student_id, status),
     INDEX idx_hostel_allocations_bed (bed_id, status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS hostel_transfer_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id INT NOT NULL,
+    academic_year_id INT NOT NULL,
+    student_id INT NOT NULL,
+    current_allocation_id INT NULL,
+    request_type ENUM('transfer','exchange','vacate') NOT NULL DEFAULT 'transfer',
+    target_bed_id INT NULL,
+    reason TEXT NULL,
+    status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by INT NULL,
+    reviewed_at DATETIME NULL,
+    review_notes TEXT NULL,
+    created_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_hostel_transfer_scope (branch_id, academic_year_id),
+    INDEX idx_hostel_transfer_student (student_id, status)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS hostel_attendance (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -114,26 +165,75 @@ const statements = [
     INDEX idx_hostel_attendance_scope (branch_id, academic_year_id),
     INDEX idx_hostel_attendance_student_date (student_id, attendance_date, movement_time)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS hostel_roll_call (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id INT NOT NULL,
+    academic_year_id INT NOT NULL,
+    roll_date DATE NOT NULL,
+    hostel_id INT NULL,
+    block_id INT NULL,
+    floor_id INT NULL,
+    student_id INT NOT NULL,
+    bed_id INT NULL,
+    status ENUM('present','absent','on_outpass') NOT NULL DEFAULT 'present',
+    is_unaccounted TINYINT(1) NOT NULL DEFAULT 0,
+    remarks VARCHAR(500) NULL,
+    marked_by INT NULL,
+    marked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_hostel_roll_call (student_id, roll_date),
+    INDEX idx_hostel_rc_scope (branch_id, academic_year_id, roll_date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS hostel_gate_passes (
     id INT AUTO_INCREMENT PRIMARY KEY,
     branch_id INT NOT NULL,
     academic_year_id INT NOT NULL,
     student_id INT NOT NULL,
+    pass_type ENUM('day_outing','weekend_home_visit','medical','emergency') NOT NULL DEFAULT 'day_outing',
     reason VARCHAR(255) NOT NULL,
     departure_at DATETIME NOT NULL,
     expected_return_at DATETIME NOT NULL,
     actual_return_at DATETIME NULL,
+    parent_consent_status ENUM('pending','approved','rejected','not_required') NOT NULL DEFAULT 'pending',
+    parent_consent_at DATETIME NULL,
+    parent_consent_by INT NULL,
     status ENUM('pending','approved','rejected','departed','completed','cancelled') NOT NULL DEFAULT 'pending',
     actual_departure_at DATETIME NULL,
     requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     reviewed_by INT NULL,
     reviewed_at DATETIME NULL,
     review_note VARCHAR(500) NULL,
+    checkout_by INT NULL,
+    checkin_by INT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_hostel_gate_pass_scope (branch_id, academic_year_id),
     INDEX idx_hostel_gate_pass_student (student_id, status),
     INDEX idx_hostel_gate_pass_departure (departure_at, status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS hostel_visitors (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id INT NOT NULL,
+    academic_year_id INT NOT NULL,
+    hostel_id INT NULL,
+    student_id INT NOT NULL,
+    visitor_name VARCHAR(160) NOT NULL,
+    relationship VARCHAR(80) NOT NULL,
+    phone VARCHAR(30) NULL,
+    id_proof_type VARCHAR(60) NULL,
+    id_proof_ref VARCHAR(100) NULL,
+    purpose VARCHAR(255) NOT NULL,
+    warden_approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    approved_by INT NULL,
+    entry_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    exit_time DATETIME NULL,
+    remarks VARCHAR(500) NULL,
+    created_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_hostel_visitors_scope (branch_id, academic_year_id),
+    INDEX idx_hostel_visitors_student (student_id, entry_time)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS hostel_fees (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -141,6 +241,7 @@ const statements = [
     academic_year_id INT NOT NULL,
     student_id INT NOT NULL,
     allocation_id INT NULL,
+    fee_category ENUM('room_rent','caution_deposit','mess_fee','damage_charge','other') NOT NULL DEFAULT 'room_rent',
     fee_name VARCHAR(120) NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     due_date DATE NULL,
@@ -180,6 +281,7 @@ const statements = [
     menu_date DATE NOT NULL,
     meal_type ENUM('breakfast','lunch','snacks','dinner') NOT NULL,
     menu TEXT NOT NULL,
+    dietary_tags VARCHAR(255) NULL,
     notes VARCHAR(500) NULL,
     created_by INT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -187,11 +289,28 @@ const statements = [
     UNIQUE KEY uq_hostel_meal (hostel_id, menu_date, meal_type),
     INDEX idx_hostel_mess_scope (branch_id, academic_year_id, menu_date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS hostel_mess_attendance (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id INT NOT NULL,
+    academic_year_id INT NOT NULL,
+    hostel_id INT NULL,
+    student_id INT NOT NULL,
+    attendance_date DATE NOT NULL,
+    meal_type ENUM('breakfast','lunch','snacks','dinner') NOT NULL,
+    status ENUM('present','skipped') NOT NULL DEFAULT 'present',
+    marked_by INT NULL,
+    notes VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_hostel_mess_att (student_id, attendance_date, meal_type),
+    INDEX idx_hostel_mess_att_scope (branch_id, academic_year_id, attendance_date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS hostel_complaints (
     id INT AUTO_INCREMENT PRIMARY KEY,
     branch_id INT NOT NULL,
     academic_year_id INT NOT NULL,
     student_id INT NOT NULL,
+    room_id INT NULL,
     category VARCHAR(80) NOT NULL,
     subject VARCHAR(180) NOT NULL,
     description TEXT NOT NULL,
@@ -226,7 +345,65 @@ const statements = [
     INDEX idx_hostel_maintenance_status (status, priority),
     INDEX idx_hostel_maintenance_room (room_id, bed_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS hostel_warden_notes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id INT NOT NULL,
+    academic_year_id INT NOT NULL,
+    hostel_id INT NULL,
+    block_id INT NULL,
+    student_id INT NULL,
+    note_type ENUM('handover','health_allergy','incident','general') NOT NULL DEFAULT 'handover',
+    title VARCHAR(180) NOT NULL,
+    content TEXT NOT NULL,
+    allergy_alert TINYINT(1) NOT NULL DEFAULT 0,
+    shift_label VARCHAR(80) NULL,
+    created_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_hostel_notes_scope (branch_id, academic_year_id),
+    INDEX idx_hostel_notes_student (student_id, note_type)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ];
+
+const columnUpgrades = [
+  ['hostel_wardens', 'user_id', 'INT NULL AFTER staff_id'],
+  ['hostel_blocks', 'floor_count', 'INT NOT NULL DEFAULT 1 AFTER name'],
+  ['hostel_rooms', 'room_type_id', 'INT NULL AFTER floor_id'],
+  ['hostel_rooms', 'asset_checklist', 'TEXT NULL AFTER capacity'],
+  ['hostel_beds', 'label', 'VARCHAR(80) NULL AFTER bed_number'],
+  ['hostel_beds', 'asset_notes', 'VARCHAR(255) NULL AFTER label'],
+  ['hostel_allocations', 'academic_term', 'VARCHAR(60) NULL AFTER bed_id'],
+  ['hostel_allocations', 'dietary_preference', "VARCHAR(60) NULL DEFAULT 'veg' AFTER academic_term"],
+  ['hostel_allocations', 'allergies', 'VARCHAR(255) NULL AFTER dietary_preference'],
+  ['hostel_allocations', 'mess_subscribed', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER allergies'],
+  ['hostel_allocations', 'checkout_status', "ENUM('active','pending_clearance','cleared','cancelled') NOT NULL DEFAULT 'active' AFTER status"],
+  ['hostel_allocations', 'asset_damage_check', 'TEXT NULL AFTER checkout_status'],
+  ['hostel_allocations', 'damage_charge', 'DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER asset_damage_check'],
+  ['hostel_allocations', 'dues_verified', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER damage_charge'],
+  ['hostel_allocations', 'cleared_by', 'INT NULL AFTER dues_verified'],
+  ['hostel_allocations', 'cleared_at', 'DATETIME NULL AFTER cleared_by'],
+  ['hostel_gate_passes', 'pass_type', "ENUM('day_outing','weekend_home_visit','medical','emergency') NOT NULL DEFAULT 'day_outing' AFTER student_id"],
+  ['hostel_gate_passes', 'parent_consent_status', "ENUM('pending','approved','rejected','not_required') NOT NULL DEFAULT 'pending' AFTER actual_return_at"],
+  ['hostel_gate_passes', 'parent_consent_at', 'DATETIME NULL AFTER parent_consent_status'],
+  ['hostel_gate_passes', 'parent_consent_by', 'INT NULL AFTER parent_consent_at'],
+  ['hostel_gate_passes', 'checkout_by', 'INT NULL AFTER review_note'],
+  ['hostel_gate_passes', 'checkin_by', 'INT NULL AFTER checkout_by'],
+  ['hostel_fees', 'fee_category', "ENUM('room_rent','caution_deposit','mess_fee','damage_charge','other') NOT NULL DEFAULT 'room_rent' AFTER allocation_id"],
+  ['hostel_mess_menu', 'dietary_tags', 'VARCHAR(255) NULL AFTER menu'],
+  ['hostel_complaints', 'room_id', 'INT NULL AFTER student_id'],
+];
+
+const ensureColumn = async (table, column, definition) => {
+  const rows = await query(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column]
+  );
+  if (rows.length === 0) {
+    await query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    console.log(`[Hostel Migration] Added ${table}.${column}`);
+  }
+};
 
 const run = async () => {
   try {
@@ -236,7 +413,16 @@ const run = async () => {
       const table = statement.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1];
       console.log(`[Hostel Migration] Verified ${table}`);
     }
-    console.log('[Hostel Migration] All tables created successfully');
+    for (const [table, column, definition] of columnUpgrades) {
+      await ensureColumn(table, column, definition);
+    }
+
+    await query(
+      `ALTER TABLE users MODIFY COLUMN role ENUM('super_admin','admin','principal','teacher','staff','student','parent','coordinator','transport_manager','driver','attendant','hostel_warden','mess_manager','security_gatekeeper') NOT NULL DEFAULT 'teacher'`
+    );
+    console.log('[Hostel Migration] Verified users.role enum');
+
+    console.log('[Hostel Migration] All hostel schema upgrades completed successfully');
     process.exit(0);
   } catch (error) {
     console.error('[Hostel Migration] Failed:', error);

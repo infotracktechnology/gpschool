@@ -99,20 +99,41 @@ export const InventoryDashboard = () => {
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
         <KpiCard icon={Package} label="Total Items" value={kpis.total_items ?? 0} tone="brand" />
-        <KpiCard icon={TrendingDown} label="Low Stock" value={kpis.low_stock_count ?? 0} tone="amber" sub="At/below reorder level" />
-        <KpiCard icon={FileText} label="Pending POs" value={kpis.pending_pos ?? 0} tone="indigo" />
-        <KpiCard icon={PackageCheck} label="Pending GRNs" value={kpis.pending_grns ?? 0} tone="brand" />
+        <KpiCard icon={TrendingDown} label="Low Stock" value={kpis.low_stock_count ?? 0} tone="amber" sub="Below reorder" />
+        <KpiCard icon={FileText} label="Pending PRs" value={kpis.pending_prs ?? 0} tone="indigo" />
+        <KpiCard icon={FileText} label="Open POs" value={kpis.pending_pos ?? 0} tone="brand" />
+        <KpiCard icon={PackageCheck} label="Pending GRNs" value={kpis.pending_grns ?? 0} tone="emerald" />
+        <KpiCard icon={Boxes} label="Fixed Assets" value={kpis.total_assets ?? 0} tone="indigo" />
         <KpiCard icon={Boxes} label="Allocations" value={kpis.active_allocations ?? 0} tone="emerald" />
-        <KpiCard icon={AlertTriangle} label="Damaged" value={kpis.damaged_count ?? 0} tone="rose" />
+        <KpiCard icon={AlertTriangle} label="Open Audits" value={kpis.open_audits ?? 0} tone="amber" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className={`${cardCls} p-5 lg:col-span-2`}>
-          <h3 className="text-sm font-bold text-slate-800 mb-3">Stock Value by Branch</h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-slate-800">Store-wise Stock & Valuation</h3>
+            <button onClick={() => navigate('/inventory/stores')} className="text-xs font-semibold text-brand-600 hover:underline">Manage Stores</button>
+          </div>
+          {(data?.store_valuation || []).length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+              {data.store_valuation.map((sv) => (
+                <div key={sv.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between items-center">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">{sv.store_name}</p>
+                    <p className="text-[11px] text-slate-500 capitalize">{sv.store_type.replace(/_/g, ' ')} • {sv.asset_count} assets</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-brand-700">{fmtMoney(sv.total_value)}</p>
+                    <p className="text-[11px] text-slate-500">{Number(sv.total_qty)} units</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {data?.stock_by_branch?.length ? (
-            <ReactECharts option={branchBarOption} style={{ height: 260 }} />
+            <ReactECharts option={branchBarOption} style={{ height: 210 }} />
           ) : <EmptyState icon={Package} message="No stock data yet" />}
         </div>
         <div className={`${cardCls} p-5`}>
@@ -122,6 +143,43 @@ export const InventoryDashboard = () => {
           ) : <EmptyState icon={Package} message="No stock data yet" />}
         </div>
       </div>
+
+      {(data?.expiring_batches?.length > 0 || data?.warranty_amc_alerts?.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className={`${cardCls} p-5 border-amber-200 bg-amber-50/20`}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold text-amber-900">Expiring Batches (Next 45 Days)</h3>
+              <button onClick={() => navigate('/inventory/reports/expiring-batches')} className="text-xs font-semibold text-amber-700 hover:underline">Full Report</button>
+            </div>
+            {(data?.expiring_batches || []).length === 0 ? <p className="text-xs text-slate-500">No batches expiring soon.</p> : (
+              <div className="space-y-2">
+                {data.expiring_batches.slice(0, 6).map((b) => (
+                  <div key={b.id} className="flex justify-between items-center p-2 rounded-xl bg-white border border-amber-100 text-xs">
+                    <div><span className="font-semibold text-slate-800">{b.item_name}</span> <span className="text-slate-400">• Batch {b.batch_no || '—'} ({b.store_name})</span></div>
+                    <span className="font-bold text-rose-600">{fmtDate(b.expiry_date)} ({b.days_left}d)</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className={`${cardCls} p-5 border-indigo-200 bg-indigo-50/20`}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold text-indigo-900">Warranty & AMC Expiry Alerts (45 Days)</h3>
+              <button onClick={() => navigate('/inventory/fixed-assets')} className="text-xs font-semibold text-indigo-700 hover:underline">Fixed Assets</button>
+            </div>
+            {(data?.warranty_amc_alerts || []).length === 0 ? <p className="text-xs text-slate-500">No warranty/AMC expirations due.</p> : (
+              <div className="space-y-2">
+                {data.warranty_amc_alerts.slice(0, 6).map((a) => (
+                  <div key={a.id} className="flex justify-between items-center p-2 rounded-xl bg-white border border-indigo-100 text-xs">
+                    <div><span className="font-mono font-bold text-indigo-700">{a.asset_tag}</span> • <span className="font-medium">{a.item_name}</span></div>
+                    <span className="font-semibold text-slate-700">War: {fmtDate(a.warranty_expiry)} • AMC: {fmtDate(a.amc_expiry)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={`${cardCls} p-5`}>

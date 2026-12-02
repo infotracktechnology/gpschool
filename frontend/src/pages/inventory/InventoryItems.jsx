@@ -90,6 +90,7 @@ export const InventoryItems = () => {
                 <tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100">
                   <th className="pb-2 font-semibold">Code</th>
                   <th className="pb-2 font-semibold">Item</th>
+                  <th className="pb-2 font-semibold">Mode</th>
                   <th className="pb-2 font-semibold">Category</th>
                   <th className="pb-2 font-semibold">Unit</th>
                   <th className="pb-2 font-semibold">Stock</th>
@@ -105,6 +106,11 @@ export const InventoryItems = () => {
                     <td className="py-2.5">
                       <p className="font-medium text-slate-800">{it.name}</p>
                       <p className="text-[11px] text-slate-400">{it.brand || it.supplier_name || ''}</p>
+                    </td>
+                    <td className="py-2.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${it.tracking_mode === 'FIXED_ASSET' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>
+                        {it.tracking_mode === 'FIXED_ASSET' ? 'Fixed Asset' : 'Consumable'}
+                      </span>
                     </td>
                     <td className="py-2.5 text-slate-500 text-xs">{it.category_name || '—'}</td>
                     <td className="py-2.5 text-slate-500">{it.unit_symbol || it.unit_name || '—'}</td>
