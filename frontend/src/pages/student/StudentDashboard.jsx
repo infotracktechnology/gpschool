@@ -106,6 +106,16 @@ export const StudentDashboard = () => {
 
   const quickModules = [
     {
+      id: 'timetable',
+      title: 'Class Timetable',
+      desc: 'Periods & weekly schedule',
+      count: className,
+      badge: 'Weekly',
+      icon: Clock3,
+      to: '/student/timetable',
+      tone: 'sky',
+    },
+    {
       id: 'homework',
       title: 'Homework',
       desc: 'Daily assigned tasks & materials',

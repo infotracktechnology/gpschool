@@ -25,6 +25,7 @@ import certificateRoutes from './certificateRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import inventoryRoutes from './inventoryRoutes.js';
 import transportRoutes from './transportRoutes.js';
+import timetableRoutes from './timetableRoutes.js';
 import hrPayrollRoutes from '../modules/hrPayroll/hrPayrollRoutes.js';
 
 const router = Router();
@@ -45,6 +46,7 @@ router.use('/academics/streams', streamsRoutes);
 router.use('/academics/sections', sectionsRoutes);
 router.use('/sections', sectionsRoutes); // Alias for top-level access
 router.use('/academics/subjects', subjectsRoutes);
+router.use('/timetable', timetableRoutes);
 
 // Admissions Module
 router.use('/admissions', admissionsRoutes);
