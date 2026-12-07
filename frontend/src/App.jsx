@@ -48,6 +48,7 @@ import { AttendanceTimings } from './pages/attendance/AttendanceTimings';
 import { TakeAttendance } from './pages/attendance/TakeAttendance';
 import { AttendanceHistory } from './pages/attendance/AttendanceHistory';
 import { MonthlyAttendanceReport } from './pages/attendance/MonthlyAttendanceReport';
+import AttendanceReportsPage from './pages/attendance/AttendanceReportsPage';
 
 // Staff & HRMS Module Pages
 import { StaffDirectory } from './pages/staff/StaffDirectory';
@@ -68,6 +69,8 @@ import StudentProfileView from './pages/student/StudentProfileView';
 import StudentCalendar from './pages/student/StudentCalendar';
 import StudentAnnouncements from './pages/student/StudentAnnouncements';
 import StudentGallery from './pages/student/StudentGallery';
+import StudentTimetable from './pages/student/StudentTimetable';
+import TimetablePage from './pages/academics/TimetablePage';
 import { StudentConcerns } from './pages/student/StudentConcerns';
 
 // Institutional Concern Management (Admin ERP)
@@ -195,6 +198,7 @@ export default function App() {
             <Route path="assignments" element={<StudentAssignments />} />
             <Route path="attendance" element={<StudentAttendance />} />
             <Route path="calendar" element={<StudentCalendar />} />
+            <Route path="timetable" element={<StudentTimetable />} />
             <Route path="announcements" element={<StudentAnnouncements />} />
             <Route path="gallery" element={<StudentGallery />} />
             <Route path="profile" element={<StudentProfileView />} />
@@ -222,6 +226,8 @@ export default function App() {
             <Route path="academics/subjects" element={<SubjectList />} />
             <Route path="academics/subjects/create" element={<SubjectForm />} />
             <Route path="academics/subjects/:id/edit" element={<SubjectForm />} />
+            <Route path="academics/timetable" element={<TimetablePage />} />
+            <Route path="academics/timetable/:subTab" element={<TimetablePage />} />
 
             {/* Simple Masters (Quick modal-based) */}
             <Route path="settings/boards" element={<Boards />} />
@@ -269,6 +275,7 @@ export default function App() {
             {/* Attendance Module Routes */}
             <Route path="attendance/take" element={<TakeAttendance />} />
             <Route path="attendance/history" element={<AttendanceHistory />} />
+            <Route path="attendance/reports" element={<AttendanceReportsPage />} />
             <Route path="attendance/monthly-report" element={<MonthlyAttendanceReport />} />
 
             {/* Attendance Settings Route */}

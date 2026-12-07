@@ -16,6 +16,7 @@ import {
   HeartPulse,
   Bus,
   Building2,
+  Clock,
 } from 'lucide-react';
 
 import { useStudent } from '../../context/StudentContext';
@@ -35,6 +36,7 @@ export default function StudentSidebar({ mobileOpen, onClose }) {
     { to: '/student/announcements', label: 'Announcement', icon: Bell, badge: announcements?.length },
     { to: '/student/homework', label: 'Homework', icon: BookOpen, badge: homework?.length },   
     { to: '/student/assignments', label: 'Assignment', icon: FileCheck2, badge: assignments?.length },
+    { to: '/student/timetable', label: 'Timetable', icon: Clock },
     { to: '/student/attendance', label: 'Attendance', icon: CalendarCheck },
     { to: '/student/health', label: 'Health & Medical', icon: HeartPulse },
     { to: '/student/transport', label: 'Transport', icon: Bus },

@@ -196,6 +196,11 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
       icon: History,
     },
     {
+      label: 'Attendance Reports',
+      path: '/attendance/reports',
+      icon: BarChart2,
+    },
+    {
       label: 'Monthly Report',
       path: '/attendance/monthly-report',
       icon: BarChart2,
@@ -914,6 +919,21 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 >
                   <Calendar className="w-4 h-4 shrink-0 text-orange-600" />
                   <span>Academic Calendar</span>
+                </NavLink>
+
+              {/* Timetable - Standalone Menu (Admin + Teacher) */}
+                <NavLink
+                  to="/academics/timetable"
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                      isActive
+                        ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`
+                  }
+                >
+                  <Clock className="w-4 h-4 shrink-0 text-sky-600" />
+                  <span>Timetable</span>
                 </NavLink>
 
               {/* Visitor Management Dropdown (6 Sub-Menus) */}
