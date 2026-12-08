@@ -11,13 +11,7 @@ import {
   ArrowRight,
   RefreshCw,
   Search,
-  Check,
   Calendar,
-  Layers,
-  Building2,
-  GraduationCap,
-  Sparkles,
-  Info,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -26,9 +20,7 @@ import { Modal } from '../../components/common/Modal';
 export const TakeAttendance = () => {
   const {
     user,
-    branches: authBranches = [],
     selectedBranch: authSelectedBranch,
-    academicYears: authYears = [],
     selectedAcademicYear: authSelectedAY,
   } = useAuth();
 
@@ -76,14 +68,19 @@ export const TakeAttendance = () => {
         const res = await api
           .get('/branches')
           .catch(() => api.get('/settings/branches'));
-        const list = res.branches || res.data || (Array.isArray(res) ? res : []);
+        const list = (res.branches || res.data || (Array.isArray(res) ? res : [])).filter(
+          (b) => b.id && b.id !== 'all'
+        );
         setBranches(list);
 
         if (authSelectedBranch && authSelectedBranch.id !== 'all') {
           setSelectedBranchId(String(authSelectedBranch.id));
-        } else if (list.length > 0 && !selectedBranchId) {
-          const userBranch = list.find((b) => Number(b.id) === Number(user?.branch_id));
-          setSelectedBranchId(String(userBranch ? userBranch.id : list[0].id));
+        } else if (list.length > 0) {
+          setSelectedBranchId((prev) => {
+            if (prev) return prev;
+            const userBranch = list.find((b) => Number(b.id) === Number(user?.branch_id));
+            return String(userBranch ? userBranch.id : list[0].id);
+          });
         }
       } catch (err) {
         console.error('Failed to load branches:', err);
@@ -99,14 +96,21 @@ export const TakeAttendance = () => {
         const res = await api
           .get('/settings/academic-years')
           .catch(() => api.get('/academic-years'));
-        const list = res.academicYears || res.data || (Array.isArray(res) ? res : []);
+        const list =
+          res.academicYears ||
+          res.academic_years ||
+          res.data ||
+          (Array.isArray(res) ? res : []);
         setAcademicYears(list);
 
         if (authSelectedAY) {
           setSelectedYearId(String(authSelectedAY.id));
-        } else if (list.length > 0 && !selectedYearId) {
-          const activeYear = list.find((y) => y.is_current) || list[0];
-          setSelectedYearId(String(activeYear.id));
+        } else if (list.length > 0) {
+          setSelectedYearId((prev) => {
+            if (prev) return prev;
+            const activeYear = list.find((y) => y.is_current) || list[0];
+            return String(activeYear.id);
+          });
         }
       } catch (err) {
         console.error('Failed to load academic years:', err);
@@ -123,6 +127,7 @@ export const TakeAttendance = () => {
       setSections([]);
       setSelectedSectionId('');
       setAttendanceLoaded(false);
+      setTimingConfig(null);
       return;
     }
 
@@ -133,7 +138,9 @@ export const TakeAttendance = () => {
           .catch(() => api.get(`/classes?branch_id=${selectedBranchId}`));
         const list = res.classes || res.data || (Array.isArray(res) ? res : []);
         setClasses(list);
-        setSelectedClassId((prev) => (list.some((c) => String(c.id) === String(prev)) ? prev : ''));
+        setSelectedClassId((prev) =>
+          list.some((c) => String(c.id) === String(prev)) ? prev : ''
+        );
         setAttendanceLoaded(false);
       } catch (err) {
         console.error('Failed to load classes:', err);
@@ -159,7 +166,9 @@ export const TakeAttendance = () => {
           .catch(() => api.get(`/sections?class_id=${selectedClassId}`));
         const list = res.sections || res.data || (Array.isArray(res) ? res : []);
         setSections(list);
-        setSelectedSectionId((prev) => (list.some((s) => String(s.id) === String(prev)) ? prev : ''));
+        setSelectedSectionId((prev) =>
+          list.some((s) => String(s.id) === String(prev)) ? prev : ''
+        );
         setAttendanceLoaded(false);
       } catch (err) {
         console.error('Failed to load sections:', err);
@@ -172,7 +181,13 @@ export const TakeAttendance = () => {
   // Check attendance for a given session
   const checkAttendanceForSession = useCallback(
     async (sessionToInspect) => {
-      if (!selectedBranchId || !selectedYearId || !selectedClassId || !selectedSectionId || !selectedDate) {
+      if (
+        !selectedBranchId ||
+        !selectedYearId ||
+        !selectedClassId ||
+        !selectedSectionId ||
+        !selectedDate
+      ) {
         return;
       }
       try {
@@ -204,7 +219,13 @@ export const TakeAttendance = () => {
 
   // Load Attendance Handler
   const handleLoadAttendance = async () => {
-    if (!selectedBranchId || !selectedYearId || !selectedClassId || !selectedSectionId || !selectedDate) {
+    if (
+      !selectedBranchId ||
+      !selectedYearId ||
+      !selectedClassId ||
+      !selectedSectionId ||
+      !selectedDate
+    ) {
       return;
     }
 
@@ -244,7 +265,6 @@ export const TakeAttendance = () => {
           ? studentRes
           : studentRes.students || studentRes.data || [];
       } catch (stErr) {
-        // Fallback without status filter if needed
         const fallbackRes = await api
           .get(
             `/students?branch_id=${selectedBranchId}&academic_year_id=${selectedYearId}&class_id=${selectedClassId}&section_id=${selectedSectionId}`
@@ -304,7 +324,6 @@ export const TakeAttendance = () => {
   // Single student status toggle
   const handleSetStatus = (studentId, status) => {
     setStudentStatuses((prev) => {
-      // Toggle off if already selected, or select new
       if (prev[studentId] === status) {
         const next = { ...prev };
         delete next[studentId];
@@ -384,7 +403,14 @@ export const TakeAttendance = () => {
 
       await api.post('/attendance/bulk-save', payload);
 
-      setToastMessage(`Attendance saved! ${summary.p} Present · ${summary.a} Absent · ${summary.l} Late`);
+      const vals = Object.values(statusesToSubmit);
+      const pCount = vals.filter((v) => v === 'present').length;
+      const aCount = vals.filter((v) => v === 'absent').length;
+      const lCount = vals.filter((v) => v === 'late').length;
+
+      setToastMessage(
+        `Attendance saved! ${pCount} Present · ${aCount} Absent · ${lCount} Late`
+      );
       setIsAlreadyMarked(true);
       setUnmarkedModalOpen(false);
     } catch (err) {
@@ -477,6 +503,7 @@ export const TakeAttendance = () => {
               onChange={(e) => {
                 setSelectedBranchId(e.target.value);
                 setAttendanceLoaded(false);
+                setTimingConfig(null);
               }}
               disabled={user?.role !== 'super_admin' && Boolean(user?.branch_id)}
               className="w-full text-xs rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50 disabled:text-slate-500"
@@ -500,13 +527,14 @@ export const TakeAttendance = () => {
               onChange={(e) => {
                 setSelectedYearId(e.target.value);
                 setAttendanceLoaded(false);
+                setTimingConfig(null);
               }}
               className="w-full text-xs rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               <option value="">Select Year</option>
               {academicYears.map((ay) => (
                 <option key={ay.id} value={ay.id}>
-                  {ay.year_name || ay.name || ay.code}
+                  {ay.year_name || ay.name || ay.label || ay.code}
                 </option>
               ))}
             </select>
@@ -608,15 +636,15 @@ export const TakeAttendance = () => {
                 <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
                 <div>
                   <p className="text-sm font-semibold text-amber-900">
-                    No attendance timing configured for this branch and academic year.
+                    No active attendance timing configured for this branch and academic year.
                   </p>
                   <p className="text-xs text-amber-700">
-                    Default timing windows and automated session detection will not apply.
+                    Configure and activate a timing schedule to enable session detection.
                   </p>
                 </div>
               </div>
               <Link
-                to="/settings/attendance-timings"
+                to="/attendance/timings"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 hover:text-amber-950 bg-amber-100/70 hover:bg-amber-100 px-3 py-1.5 rounded-xl border border-amber-200 transition-colors w-fit"
               >
                 <span>Configure Timings</span>
@@ -625,7 +653,33 @@ export const TakeAttendance = () => {
             </div>
           )}
 
-          {/* Session Tabs (Rendered ONLY if timing config has session2_enabled = 1) */}
+          {/* Active Timing Info Banner (Single-Session Configured) */}
+          {timingConfig && !Boolean(timingConfig.session2_enabled) && (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3.5 rounded-2xl bg-brand-50/60 border border-brand-200 text-slate-800 shadow-xs">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+                <Clock className="w-4 h-4 text-brand-600 shrink-0" />
+                <span>
+                  Active Timing:{' '}
+                  <strong className="text-slate-900">{timingConfig.timing_name}</strong>{' '}
+                  {timingConfig.session1_start && timingConfig.session1_end && (
+                    <span className="font-mono text-slate-600">
+                      ({formatTime(timingConfig.session1_start)} –{' '}
+                      {formatTime(timingConfig.session1_end)})
+                    </span>
+                  )}
+                </span>
+              </div>
+              <Link
+                to="/attendance/timings"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline w-fit"
+              >
+                <span>Manage Timings</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          )}
+
+          {/* Session Tabs (Rendered when timing config has session2_enabled = 1) */}
           {timingConfig && Boolean(timingConfig.session2_enabled) && (
             <div className="flex flex-col sm:flex-row items-center gap-3 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200 shadow-xs">
               <button
@@ -642,12 +696,13 @@ export const TakeAttendance = () => {
                   Session 1: {timingConfig.timing_name || 'Morning'}{' '}
                   {timingConfig.session1_start && timingConfig.session1_end && (
                     <span className="font-mono text-slate-500 font-normal">
-                      ({formatTime(timingConfig.session1_start)} – {formatTime(timingConfig.session1_end)})
+                      ({formatTime(timingConfig.session1_start)} –{' '}
+                      {formatTime(timingConfig.session1_end)})
                     </span>
                   )}
                 </span>
                 {currentSession === 'session1' && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 )}
               </button>
 
@@ -665,12 +720,13 @@ export const TakeAttendance = () => {
                   Session 2: {timingConfig.session2_name || 'Afternoon Session'}{' '}
                   {timingConfig.session2_start && timingConfig.session2_end && (
                     <span className="font-mono text-slate-500 font-normal">
-                      ({formatTime(timingConfig.session2_start)} – {formatTime(timingConfig.session2_end)})
+                      ({formatTime(timingConfig.session2_start)} –{' '}
+                      {formatTime(timingConfig.session2_end)})
                     </span>
                   )}
                 </span>
                 {currentSession === 'session2' && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 )}
               </button>
             </div>
@@ -681,7 +737,9 @@ export const TakeAttendance = () => {
             <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 shadow-xs">
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
               <div className="text-sm">
-                <span className="font-semibold">Attendance already recorded for this session.</span>{' '}
+                <span className="font-semibold">
+                  Attendance already recorded for this session.
+                </span>{' '}
                 <span className="text-amber-800">You are editing existing records.</span>
               </div>
             </div>
@@ -735,17 +793,14 @@ export const TakeAttendance = () => {
                   >
                     {/* Left: Roll No badge + Student Info */}
                     <div className="flex items-center gap-3 min-w-0">
-                      {/* Roll No badge */}
                       <span className="inline-flex items-center justify-center min-w-[2.25rem] px-2 py-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 font-mono shrink-0">
                         {st.roll_no ? `#${st.roll_no}` : '—'}
                       </span>
 
-                      {/* Avatar */}
                       <div className="w-9 h-9 rounded-full bg-brand-50 text-brand-700 border border-brand-100 flex items-center justify-center font-bold text-xs shrink-0">
                         {st.student_name ? st.student_name.charAt(0).toUpperCase() : 'S'}
                       </div>
 
-                      {/* Name & metadata */}
                       <div className="truncate">
                         <div className="font-semibold text-slate-900 text-sm truncate">
                           {st.student_name}
@@ -922,4 +977,5 @@ export const TakeAttendance = () => {
     </div>
   );
 };
+
 export default TakeAttendance;

@@ -20,11 +20,9 @@ export const getTimings = async (req, res, next) => {
         at.is_active,
         at.created_at,
         at.updated_at,
-        b.name  AS branch_name,
-        ay.label AS year_label
+        b.name AS branch_name
       FROM attendance_timings at
-      LEFT JOIN branches b        ON at.branch_id        = b.id
-      LEFT JOIN academic_years ay ON at.academic_year_id = ay.id
+      LEFT JOIN branches b ON at.branch_id = b.id
       WHERE 1=1
     `;
     const params = [];
@@ -60,6 +58,7 @@ export const createTiming = async (req, res, next) => {
       session2_name,
       session2_start,
       session2_end,
+      is_active,
     } = req.body;
 
     if (!branch_id || !academic_year_id || !timing_name || !session1_start || !session1_end) {
@@ -68,19 +67,33 @@ export const createTiming = async (req, res, next) => {
       });
     }
 
-    if (Number(session2_enabled) === 1) {
-      if (!session2_start || !session2_end) {
-        return res.status(400).json({
-          message: 'session2_start and session2_end are required when session2 is enabled.',
-        });
-      }
+    if (Number(session2_enabled) === 1 && (!session2_start || !session2_end)) {
+      return res.status(400).json({
+        message: 'session2_start and session2_end are required when session2 is enabled.',
+      });
+    }
+
+    // Check if an active timing already exists for this branch + year
+    const existingActive = await query(
+      'SELECT id FROM attendance_timings WHERE branch_id = ? AND academic_year_id = ? AND is_active = 1 LIMIT 1',
+      [Number(branch_id), Number(academic_year_id)]
+    );
+
+    // Activate automatically if it's the first config OR user explicitly requested active
+    const makeActive = Boolean(is_active) || existingActive.length === 0 ? 1 : 0;
+
+    if (makeActive === 1 && existingActive.length > 0) {
+      await query(
+        'UPDATE attendance_timings SET is_active = 0 WHERE branch_id = ? AND academic_year_id = ?',
+        [Number(branch_id), Number(academic_year_id)]
+      );
     }
 
     const result = await query(
       `INSERT INTO attendance_timings
         (branch_id, academic_year_id, timing_name, session1_start, session1_end,
          session2_enabled, session2_name, session2_start, session2_end, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         Number(branch_id),
         Number(academic_year_id),
@@ -88,13 +101,18 @@ export const createTiming = async (req, res, next) => {
         session1_start,
         session1_end,
         Number(session2_enabled) ? 1 : 0,
-        session2_name || null,
-        session2_start || null,
-        session2_end || null,
+        Number(session2_enabled) ? (session2_name || 'Afternoon Session') : null,
+        Number(session2_enabled) ? session2_start : null,
+        Number(session2_enabled) ? session2_end : null,
+        makeActive,
       ]
     );
 
-    res.status(201).json({ message: 'Timing config created successfully', id: result.insertId });
+    res.status(201).json({
+      message: 'Timing config created successfully',
+      id: result.insertId,
+      is_active: makeActive,
+    });
   } catch (error) {
     next(error);
   }
@@ -122,12 +140,10 @@ export const updateTiming = async (req, res, next) => {
       });
     }
 
-    if (Number(session2_enabled) === 1) {
-      if (!session2_start || !session2_end) {
-        return res.status(400).json({
-          message: 'session2_start and session2_end are required when session2 is enabled.',
-        });
-      }
+    if (Number(session2_enabled) === 1 && (!session2_start || !session2_end)) {
+      return res.status(400).json({
+        message: 'session2_start and session2_end are required when session2 is enabled.',
+      });
     }
 
     const existing = await query('SELECT id FROM attendance_timings WHERE id = ?', [id]);
@@ -148,9 +164,9 @@ export const updateTiming = async (req, res, next) => {
         session1_start,
         session1_end,
         Number(session2_enabled) ? 1 : 0,
-        session2_name || null,
-        session2_start || null,
-        session2_end || null,
+        Number(session2_enabled) ? (session2_name || 'Afternoon Session') : null,
+        Number(session2_enabled) ? session2_start : null,
+        Number(session2_enabled) ? session2_end : null,
         id,
       ]
     );
@@ -195,13 +211,11 @@ export const setActiveTiming = async (req, res, next) => {
 
     const { branch_id, academic_year_id } = rows[0];
 
-    // Deactivate all configs for this branch + year
     await query(
       'UPDATE attendance_timings SET is_active = 0 WHERE branch_id = ? AND academic_year_id = ?',
       [branch_id, academic_year_id]
     );
 
-    // Activate the requested config
     await query('UPDATE attendance_timings SET is_active = 1 WHERE id = ?', [id]);
 
     const updated = await query(
@@ -210,11 +224,9 @@ export const setActiveTiming = async (req, res, next) => {
          at.session1_start, at.session1_end,
          at.session2_enabled, at.session2_name, at.session2_start, at.session2_end,
          at.is_active, at.created_at, at.updated_at,
-         b.name  AS branch_name,
-         ay.label AS year_label
+         b.name AS branch_name
        FROM attendance_timings at
-       LEFT JOIN branches b        ON at.branch_id        = b.id
-       LEFT JOIN academic_years ay ON at.academic_year_id = ay.id
+       LEFT JOIN branches b ON at.branch_id = b.id
        WHERE at.id = ?`,
       [id]
     );
@@ -240,11 +252,9 @@ export const getActiveTiming = async (req, res, next) => {
          at.session1_start, at.session1_end,
          at.session2_enabled, at.session2_name, at.session2_start, at.session2_end,
          at.is_active, at.created_at, at.updated_at,
-         b.name  AS branch_name,
-         ay.label AS year_label
+         b.name AS branch_name
        FROM attendance_timings at
-       LEFT JOIN branches b        ON at.branch_id        = b.id
-       LEFT JOIN academic_years ay ON at.academic_year_id = ay.id
+       LEFT JOIN branches b ON at.branch_id = b.id
        WHERE at.branch_id = ? AND at.academic_year_id = ? AND at.is_active = 1
        LIMIT 1`,
       [Number(branch_id), Number(academic_year_id)]

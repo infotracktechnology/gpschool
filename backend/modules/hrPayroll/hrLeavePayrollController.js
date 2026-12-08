@@ -672,8 +672,8 @@ export const createLoan = async (req, res, next) => {
     if (!staffId || !b.principal || !b.total_installments) {
       return res.status(400).json({ message: 'staff_id, principal and total_installments are required' });
     }
-    const [st] = await query(`SELECT branch_id FROM staff_profiles WHERE id = ?`, [staffId]);
-    if (st.length === 0) return res.status(404).json({ message: 'Staff not found' });
+    const stRows = await query(`SELECT branch_id FROM staff_profiles WHERE id = ?`, [staffId]);
+    if (stRows.length === 0) return res.status(404).json({ message: 'Staff not found' });
 
     const principalPaise = toPaise(b.principal);
     const installments = Math.max(1, Number(b.total_installments));
@@ -685,7 +685,7 @@ export const createLoan = async (req, res, next) => {
       `INSERT INTO hr_staff_loans (branch_id, staff_id, loan_no, loan_type, principal_paise, monthly_emi_paise, total_installments, outstanding_paise, start_month, start_year, status, reason)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', ?)`,
       [
-        st[0].branch_id || 2, staffId, loanNo, b.loan_type || 'SALARY_ADVANCE',
+        stRows[0].branch_id || 2, staffId, loanNo, b.loan_type || 'SALARY_ADVANCE',
         principalPaise, emiPaise, installments, principalPaise,
         Number(b.start_month || (now.getMonth() + 1)), Number(b.start_year || now.getFullYear()),
         b.reason || null,

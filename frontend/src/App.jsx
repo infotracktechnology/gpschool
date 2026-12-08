@@ -277,6 +277,7 @@ export default function App() {
             <Route path="attendance/history" element={<AttendanceHistory />} />
             <Route path="attendance/reports" element={<AttendanceReportsPage />} />
             <Route path="attendance/monthly-report" element={<MonthlyAttendanceReport />} />
+           
 
             {/* Attendance Settings Route */}
             <Route path="settings/attendance-timings" element={<AttendanceTimings />} />

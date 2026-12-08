@@ -37,12 +37,14 @@ const EMPTY_FORM = {
   session2_name: 'Afternoon Session',
   session2_start: '',
   session2_end: '',
+  is_active: true,
 };
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export const AttendanceTimings = () => {
   const {
+    user,
     branches: authBranches = [],
     selectedBranch: authSelectedBranch,
     academicYears: authAcademicYears = [],
@@ -63,6 +65,7 @@ export const AttendanceTimings = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTiming, setEditingTiming] = useState(null);
   const [formData, setFormData] = useState(EMPTY_FORM);
+  const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   // User feedback
@@ -77,44 +80,46 @@ export const AttendanceTimings = () => {
 
   // Load branches
   useEffect(() => {
-    if (authBranches && authBranches.length > 0) {
-      setBranches(authBranches);
-    } else {
-      api
-        .get('/branches')
-        .then((res) => setBranches(res.branches || res.data || []))
-        .catch(() => {
-          api
-            .get('/settings/branches')
-            .then((res) => setBranches(res.branches || res.data || []))
-            .catch(() => {});
-        });
-    }
+    const loadBranches = async () => {
+      if (Array.isArray(authBranches) && authBranches.length > 0) {
+        setBranches(authBranches);
+        return;
+      }
+      try {
+        const res = await api
+          .get('/branches')
+          .catch(() => api.get('/settings/branches'));
+        const list = res.branches || res.data || (Array.isArray(res) ? res : []);
+        setBranches(list);
+      } catch (err) {
+        console.error('Failed to load branches:', err);
+      }
+    };
+    loadBranches();
   }, [authBranches]);
 
   // Load academic years
   useEffect(() => {
-    if (authAcademicYears && authAcademicYears.length > 0) {
-      setAcademicYears(authAcademicYears);
-    } else {
-      api
-        .get('/academic-years')
-        .then((res) =>
-          setAcademicYears(
-            res.academicYears || res.academic_years || res.data || []
-          )
-        )
-        .catch(() => {
-          api
-            .get('/settings/academic-years')
-            .then((res) =>
-              setAcademicYears(
-                res.academicYears || res.academic_years || res.data || []
-              )
-            )
-            .catch(() => {});
-        });
-    }
+    const loadYears = async () => {
+      if (Array.isArray(authAcademicYears) && authAcademicYears.length > 0) {
+        setAcademicYears(authAcademicYears);
+        return;
+      }
+      try {
+        const res = await api
+          .get('/settings/academic-years')
+          .catch(() => api.get('/academic-years'));
+        const list =
+          res.academicYears ||
+          res.academic_years ||
+          res.data ||
+          (Array.isArray(res) ? res : []);
+        setAcademicYears(list);
+      } catch (err) {
+        console.error('Failed to load academic years:', err);
+      }
+    };
+    loadYears();
   }, [authAcademicYears]);
 
   // Initialize selectedBranch with auth context or first available branch
@@ -123,10 +128,14 @@ export const AttendanceTimings = () => {
     if (authSelectedBranch && authSelectedBranch.id && authSelectedBranch.id !== 'all') {
       setSelectedBranch(String(authSelectedBranch.id));
     } else if (branches.length > 0) {
-      const firstValid = branches.find((b) => b.id !== 'all') || branches[0];
+      const validBranches = branches.filter((b) => b.id && b.id !== 'all');
+      const userBranch = validBranches.find(
+        (b) => Number(b.id) === Number(user?.branch_id)
+      );
+      const firstValid = userBranch || validBranches[0];
       if (firstValid?.id) setSelectedBranch(String(firstValid.id));
     }
-  }, [authSelectedBranch, branches, selectedBranch]);
+  }, [authSelectedBranch, branches, selectedBranch, user]);
 
   // Initialize selectedYear with auth context or active/first available year
   useEffect(() => {
@@ -141,7 +150,7 @@ export const AttendanceTimings = () => {
 
   // Fetch timings when both branch and academic year are selected
   const fetchTimings = useCallback(async () => {
-    if (!selectedBranch || !selectedYear) {
+    if (!selectedBranch || selectedBranch === 'all' || !selectedYear) {
       setTimings([]);
       return;
     }
@@ -153,9 +162,13 @@ export const AttendanceTimings = () => {
           selectedBranch
         )}&academic_year_id=${encodeURIComponent(selectedYear)}`
       );
-      setTimings(data.timings || data.data || []);
+      setTimings(data.timings || data.data || (Array.isArray(data) ? data : []));
     } catch (err) {
       console.error('Failed to load timing configurations:', err);
+      setMessage({
+        type: 'error',
+        text: err.message || 'Failed to load timing configurations.',
+      });
       setTimings([]);
     } finally {
       setLoading(false);
@@ -169,12 +182,17 @@ export const AttendanceTimings = () => {
   // Modal open helpers
   const handleOpenAdd = () => {
     setEditingTiming(null);
-    setFormData({ ...EMPTY_FORM });
+    setFormError(null);
+    setFormData({
+      ...EMPTY_FORM,
+      is_active: timings.length === 0,
+    });
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (timing) => {
     setEditingTiming(timing);
+    setFormError(null);
     setFormData({
       timing_name: timing.timing_name || '',
       session1_start: timing.session1_start ? String(timing.session1_start).slice(0, 5) : '',
@@ -183,6 +201,7 @@ export const AttendanceTimings = () => {
       session2_name: timing.session2_name || 'Afternoon Session',
       session2_start: timing.session2_start ? String(timing.session2_start).slice(0, 5) : '',
       session2_end: timing.session2_end ? String(timing.session2_end).slice(0, 5) : '',
+      is_active: Boolean(timing.is_active),
     });
     setIsModalOpen(true);
   };
@@ -190,6 +209,7 @@ export const AttendanceTimings = () => {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingTiming(null);
+    setFormError(null);
   };
 
   const setFormField = (field, value) => {
@@ -199,20 +219,26 @@ export const AttendanceTimings = () => {
   // Submit create or update
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError(null);
 
-    if (!selectedBranch || !selectedYear) {
-      setMessage({ type: 'error', text: 'Please select a branch and academic year first.' });
+    if (!selectedBranch || selectedBranch === 'all' || !selectedYear) {
+      setFormError('Please select a branch and academic year first.');
       return;
     }
 
-    if (formData.session2_enabled) {
-      if (!formData.session2_start || !formData.session2_end) {
-        setMessage({
-          type: 'error',
-          text: 'Please provide both start and end time for Session 2.',
-        });
-        return;
-      }
+    if (!formData.timing_name.trim()) {
+      setFormError('Timing name is required.');
+      return;
+    }
+
+    if (!formData.session1_start || !formData.session1_end) {
+      setFormError('Please provide both start and end time for Session 1.');
+      return;
+    }
+
+    if (formData.session2_enabled && (!formData.session2_start || !formData.session2_end)) {
+      setFormError('Please provide both start and end time for Session 2.');
+      return;
     }
 
     setSubmitting(true);
@@ -226,10 +252,11 @@ export const AttendanceTimings = () => {
       session1_end: formData.session1_end,
       session2_enabled: formData.session2_enabled ? 1 : 0,
       session2_name: formData.session2_enabled
-        ? (formData.session2_name.trim() || 'Afternoon Session')
+        ? formData.session2_name.trim() || 'Afternoon Session'
         : null,
       session2_start: formData.session2_enabled ? formData.session2_start : null,
       session2_end: formData.session2_enabled ? formData.session2_end : null,
+      is_active: formData.is_active ? 1 : 0,
     };
 
     try {
@@ -241,9 +268,9 @@ export const AttendanceTimings = () => {
         setMessage({ type: 'success', text: 'Timing configuration created successfully!' });
       }
       handleCloseModal();
-      fetchTimings();
+      await fetchTimings();
     } catch (err) {
-      setMessage({ type: 'error', text: err.message || 'Operation failed.' });
+      setFormError(err.message || 'Operation failed. Please check server logs.');
     } finally {
       setSubmitting(false);
     }
@@ -306,7 +333,7 @@ export const AttendanceTimings = () => {
 
         <button
           onClick={handleOpenAdd}
-          disabled={!selectedBranch || !selectedYear}
+          disabled={!selectedBranch || selectedBranch === 'all' || !selectedYear}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-brand-600/20 transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Plus className="w-4 h-4" />
@@ -343,7 +370,8 @@ export const AttendanceTimings = () => {
           <select
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
-            className="w-full px-3.5 py-2 text-sm rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 bg-white"
+            disabled={user?.role !== 'super_admin' && Boolean(user?.branch_id)}
+            className="w-full px-3.5 py-2 text-sm rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 bg-white disabled:bg-slate-50 disabled:text-slate-500"
           >
             <option value="">Select Branch</option>
             {branches
@@ -370,7 +398,8 @@ export const AttendanceTimings = () => {
             <option value="">Select Academic Year</option>
             {academicYears.map((y) => (
               <option key={y.id} value={y.id}>
-                {y.name || y.label || y.code} {y.is_current ? '(Current)' : ''}
+                {y.year_name || y.name || y.label || y.code}{' '}
+                {y.is_current ? '(Current)' : ''}
               </option>
             ))}
           </select>
@@ -378,7 +407,7 @@ export const AttendanceTimings = () => {
       </div>
 
       {/* ── Timing Cards Section ── */}
-      {!selectedBranch || !selectedYear ? (
+      {!selectedBranch || selectedBranch === 'all' || !selectedYear ? (
         <div className="p-12 text-center bg-surface rounded-2xl border border-border">
           <Clock className="w-10 h-10 text-slate-300 mx-auto mb-2.5" />
           <p className="text-sm font-semibold text-heading">Select Branch & Academic Year</p>
@@ -429,6 +458,13 @@ export const AttendanceTimings = () => {
         title={editingTiming ? 'Edit Timing Configuration' : 'Add Timing Configuration'}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
+          {formError && (
+            <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           {/* Timing Name */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -539,7 +575,8 @@ export const AttendanceTimings = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Session 2 Start {formData.session2_enabled && <span className="text-rose-500">*</span>}
+                    Session 2 Start{' '}
+                    {formData.session2_enabled && <span className="text-rose-500">*</span>}
                   </label>
                   <input
                     type="time"
@@ -551,7 +588,8 @@ export const AttendanceTimings = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Session 2 End {formData.session2_enabled && <span className="text-rose-500">*</span>}
+                    Session 2 End{' '}
+                    {formData.session2_enabled && <span className="text-rose-500">*</span>}
                   </label>
                   <input
                     type="time"
@@ -564,6 +602,26 @@ export const AttendanceTimings = () => {
               </div>
             </div>
           </div>
+
+          {/* Set Active Immediately Toggle (when adding new) */}
+          {!editingTiming && (
+            <label className="flex items-center gap-2.5 p-3 rounded-xl border border-border bg-slate-50/70 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formData.is_active}
+                onChange={(e) => setFormField('is_active', e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              />
+              <div>
+                <p className="text-xs font-semibold text-slate-700">
+                  Set as active timing immediately
+                </p>
+                <p className="text-[11px] text-muted">
+                  Active timing will be applied directly in Take Attendance
+                </p>
+              </div>
+            </label>
+          )}
 
           {/* Modal Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-border mt-6">
