@@ -238,41 +238,7 @@ export const Login = () => {
             </p>
           </div>
 
-          {/* 1-CLICK DEMO PROFILE SELECTOR */}
-          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                Quick 1-Click Demo Profiles:
-              </span>
-              <span className="text-[10px] text-slate-400">Auto-fills credentials</span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {demoRoles.map((role) => {
-                const isSelected = selectedDemoRole === role.id;
-                return (
-                  <button
-                    key={role.id}
-                    type="button"
-                    onClick={() => handleSelectDemo(role)}
-                    className={`p-2 rounded-xl border text-left transition-all ${
-                      isSelected
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-xs ring-1 ring-emerald-500'
-                        : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                    }`}
-                  >
-                    <div className="font-bold text-[11px] truncate flex items-center gap-1">
-                      {isSelected && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
-                      <span className="truncate">{role.label}</span>
-                    </div>
-                    <div className="text-[9px] text-slate-500 truncate mt-0.5">{role.badge}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
+      
           {/* Error Message Toast */}
           {error && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2.5 text-rose-700 text-xs">
