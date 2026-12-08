@@ -59,13 +59,8 @@ export const getStudents = async (req, res, next) => {
     if (academic_year_id) {
       sql += ' AND se.academic_year_id = ?';
       params.push(Number(academic_year_id));
-    } else {
-      // Default to current enrollments if no academic year specified
-      if (!enrollment_status) {
-        sql += " AND se.enrollment_status = 'current'";
-      }
-    }
-
+    } 
+    
     if (class_id) {
       sql += ' AND se.class_id = ?';
       params.push(Number(class_id));
