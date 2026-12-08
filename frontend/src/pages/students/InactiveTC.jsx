@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   FileText,
   Search,
@@ -26,6 +27,7 @@ import { Modal } from '../../components/common/Modal';
 import { useAuth } from '../../context/AuthContext';
 
 export const InactiveTC = () => {
+  const navigate = useNavigate();
   const { user, selectedBranch, branches = [], selectedAcademicYear, academicYears = [] } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin';
 
@@ -283,19 +285,14 @@ export const InactiveTC = () => {
 
   // Open Print Modal
   const handleOpenPrintModal = async (tcItem) => {
-    // If tcItem has minimal fields, try fetching full TC details
-    if (tcItem.id && (!tcItem.student_name || !tcItem.father_name)) {
-      try {
-        const fullRes = await api.get(`/students/tc/${tcItem.id}`);
-        setSelectedTCForPrint(fullRes.tc || fullRes.data || tcItem);
-      } catch {
-        setSelectedTCForPrint(tcItem);
-      }
-    } else {
-      setSelectedTCForPrint(tcItem);
+    const targetStudentId = tcItem.id || tcItem.student_id;
+    if (!targetStudentId) {
+      setToast({ type: 'error', message: 'Student ID is missing for this TC record.' });
+      return;
     }
-    setIsPrintModalOpen(true);
+    navigate(`/certificates/tc/new?studentId=${targetStudentId}`);
   };
+
 
   // Convert number date to readable words (e.g. 15th May Two Thousand Ten)
   const formatDOBInWords = (dobString) => {
@@ -320,8 +317,8 @@ export const InactiveTC = () => {
       {toast && (
         <div
           className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-5 py-4 rounded-xl shadow-xl border animate-slide-in-down ${toast.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-rose-50 border-rose-200 text-rose-800'
             }`}
         >
           {toast.type === 'success' ? (
@@ -376,8 +373,8 @@ export const InactiveTC = () => {
               type="button"
               onClick={() => setActiveTab('inactive')}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'inactive'
-                  ? 'bg-white text-heading shadow-sm'
-                  : 'text-muted hover:text-heading'
+                ? 'bg-white text-heading shadow-sm'
+                : 'text-muted hover:text-heading'
                 }`}
             >
               <UserX className="w-4 h-4 text-rose-500" />
@@ -391,8 +388,8 @@ export const InactiveTC = () => {
               type="button"
               onClick={() => setActiveTab('tc_register')}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'tc_register'
-                  ? 'bg-white text-heading shadow-sm'
-                  : 'text-muted hover:text-heading'
+                ? 'bg-white text-heading shadow-sm'
+                : 'text-muted hover:text-heading'
                 }`}
             >
               <FileCheck className="w-4 h-4 text-emerald-600" />

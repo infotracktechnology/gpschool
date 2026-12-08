@@ -38,6 +38,7 @@ export const CertificateFormPage = ({ mode = 'create', defaultType = 'bonafide' 
 
   const canDirectIssue = CAN_DIRECT_ISSUE_ROLES.includes(String(user?.role || '').toLowerCase());
   const requestedTemplateId = searchParams.get('templateId');
+  const requestedStudentId = searchParams.get('studentId');
 
   const [certType, setCertType] = useState(defaultType);
   const [templates, setTemplates] = useState([]);
@@ -156,6 +157,29 @@ export const CertificateFormPage = ({ mode = 'create', defaultType = 'bonafide' 
       loadTemplatesForType(defaultType, requestedTemplateId, true);
     }
   }, [defaultType, isEdit, selectedBranch?.id, selectedAcademicYear?.id]);
+
+  useEffect(() => {
+    if (requestedStudentId && !isEdit) {
+      const autoSelectStudent = async () => {
+        try {
+          const res = await api.get(`/students/${requestedStudentId}`);
+          const stu = res.student || res.data;
+
+          if (stu) {
+            handleSelectStudent({
+              ...stu,
+              class_section: stu.class_name ? `${stu.class_name} - ${stu.section_name || ''}` : '',
+            });
+            setLookupQuery(`${stu.student_name} (${stu.admission_no})`);
+          }
+        } catch (err) {
+          console.error('Failed to auto-select student from URL:', err);
+        }
+      };
+
+      autoSelectStudent();
+    }
+  }, [requestedStudentId, isEdit]);
 
   // Edit mode loader
   useEffect(() => {
@@ -566,9 +590,8 @@ export const CertificateFormPage = ({ mode = 'create', defaultType = 'bonafide' 
                   <button
                     type="button"
                     onClick={() => handleRecipientTypeSwitch('student')}
-                    className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition ${
-                      form.recipient_type === 'student' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
-                    }`}
+                    className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition ${form.recipient_type === 'student' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
+                      }`}
                   >
                     <UserCheck className="w-3.5 h-3.5" />
                     Student
@@ -576,9 +599,8 @@ export const CertificateFormPage = ({ mode = 'create', defaultType = 'bonafide' 
                   <button
                     type="button"
                     onClick={() => handleRecipientTypeSwitch('staff')}
-                    className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition ${
-                      form.recipient_type === 'staff' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
-                    }`}
+                    className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg transition ${form.recipient_type === 'staff' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'
+                      }`}
                   >
                     <Briefcase className="w-3.5 h-3.5" />
                     Staff
@@ -642,11 +664,10 @@ export const CertificateFormPage = ({ mode = 'create', defaultType = 'bonafide' 
                           </div>
                         </div>
                         <span
-                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
-                            stu.status === 'active'
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${stu.status === 'active'
                               ? 'bg-emerald-50 text-emerald-700'
                               : 'bg-amber-50 text-amber-700'
-                          }`}
+                            }`}
                         >
                           {stu.status}
                         </span>
