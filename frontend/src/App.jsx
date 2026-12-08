@@ -40,7 +40,6 @@ import { SectionChange } from './pages/students/SectionChange';
 import { StudentPromotion } from './pages/students/StudentPromotion';
 import { AcademicGroups } from './pages/students/AcademicGroups';
 import { SubjectMapping } from './pages/students/SubjectMapping';
-import { InactiveTC } from './pages/students/InactiveTC';
 import { BulkCredentials } from './pages/students/BulkCredentials';
 
 // Attendance Management Pages
