@@ -77,8 +77,12 @@ export const getStudents = async (req, res, next) => {
     }
 
     if (status) {
-      sql += ' AND s.status = ?';
-      params.push(status);
+      if (status === 'inactive') {
+        sql += " AND s.status IN ('inactive', 'transferred')";
+      } else {
+        sql += ' AND s.status = ?';
+        params.push(status);
+      }
     }
 
     if (enrollment_status) {

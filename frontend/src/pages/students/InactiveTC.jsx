@@ -99,11 +99,35 @@ export const InactiveTC = () => {
 
     setLoadingInactive(true);
     try {
+      // Fetch both inactive and transferred students
       const res = await api.get(
-        `/students?branch_id=${selectedBranchId}&status=inactive`
+        `/students?branch_id=${selectedBranchId}&status=inactive` // backend update pannirukkom, ithu transferred-ayum sethu varum
       );
       const list = res.students || res.data || [];
-      setInactiveStudents(list);
+
+      // Fetch TC list to check who already has a TC
+      let fetchedTcList = [];
+      try {
+        const tcRes = await api.get(`/students/tc?branch_id=${selectedBranchId}`);
+        fetchedTcList = tcRes.transfer_certificates || tcRes.certificates || tcRes.data || [];
+      } catch (tcErr) {
+        console.warn('Could not fetch TC list for cross-referencing', tcErr);
+      }
+
+      // Merge TC status into student list
+      const mergedList = list.map((student) => {
+        const matchingTc = fetchedTcList.find(
+          (tc) => Number(tc.student_id) === Number(student.id)
+        );
+        return {
+          ...student,
+          has_tc: Boolean(matchingTc),
+          tc_no: matchingTc ? matchingTc.tc_no : null,
+          tc_record: matchingTc || null,
+        };
+      });
+
+      setInactiveStudents(mergedList);
     } catch (err) {
       console.error('Failed to load inactive students:', err);
       setInactiveStudents([]);
@@ -223,9 +247,8 @@ export const InactiveTC = () => {
 
       setToast({
         type: 'success',
-        message: `Transfer Certificate successfully issued for ${
-          selectedStudentForTC.student_name || selectedStudentForTC.name
-        }!`,
+        message: `Transfer Certificate successfully issued for ${selectedStudentForTC.student_name || selectedStudentForTC.name
+          }!`,
       });
 
       setIsIssueModalOpen(false);
@@ -297,11 +320,10 @@ export const InactiveTC = () => {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-5 py-4 rounded-xl shadow-xl border animate-slide-in-down ${
-            toast.type === 'success'
+          className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-5 py-4 rounded-xl shadow-xl border animate-slide-in-down ${toast.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
+            }`}
         >
           {toast.type === 'success' ? (
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -354,11 +376,10 @@ export const InactiveTC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('inactive')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'inactive'
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'inactive'
                   ? 'bg-white text-heading shadow-sm'
                   : 'text-muted hover:text-heading'
-              }`}
+                }`}
             >
               <UserX className="w-4 h-4 text-rose-500" />
               <span>Withdrawn / Inactive Students</span>
@@ -370,11 +391,10 @@ export const InactiveTC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('tc_register')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'tc_register'
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'tc_register'
                   ? 'bg-white text-heading shadow-sm'
                   : 'text-muted hover:text-heading'
-              }`}
+                }`}
             >
               <FileCheck className="w-4 h-4 text-emerald-600" />
               <span>Issued TC Register</span>
