@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { Modal } from '../../components/common/Modal';
-import { Badge } from '../../components/common/Badge';
 import { useAuth } from '../../context/AuthContext';
 
 export const InactiveTC = () => {
@@ -101,7 +100,7 @@ export const InactiveTC = () => {
     try {
       // Fetch both inactive and transferred students
       const res = await api.get(
-        `/students?branch_id=${selectedBranchId}&status=inactive` // backend update pannirukkom, ithu transferred-ayum sethu varum
+        `/students?branch_id=${selectedBranchId}&status=transferred` // backend update pannirukkom, ithu transferred-ayum sethu varum
       );
       const list = res.students || res.data || [];
 

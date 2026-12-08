@@ -60,7 +60,7 @@ export const getStudents = async (req, res, next) => {
       sql += ' AND se.academic_year_id = ?';
       params.push(Number(academic_year_id));
     } 
-    
+
     if (class_id) {
       sql += ' AND se.class_id = ?';
       params.push(Number(class_id));
@@ -72,12 +72,8 @@ export const getStudents = async (req, res, next) => {
     }
 
     if (status) {
-      if (status === 'inactive') {
-        sql += " AND s.status IN ('inactive', 'transferred')";
-      } else {
         sql += ' AND s.status = ?';
         params.push(status);
-      }
     }
 
     if (enrollment_status) {
