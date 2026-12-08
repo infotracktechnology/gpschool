@@ -12,10 +12,19 @@ import {
   RefreshCw,
   Search,
   Calendar,
+  Check,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/common/Modal';
+
+const buildDefaultPresentMap = (studentList) => {
+  const map = {};
+  studentList.forEach((st) => {
+    map[st.id] = 'present';
+  });
+  return map;
+};
 
 export const TakeAttendance = () => {
   const {
@@ -41,13 +50,19 @@ export const TakeAttendance = () => {
   // Loaded attendance state
   const [attendanceLoaded, setAttendanceLoaded] = useState(false);
   const [students, setStudents] = useState([]);
-  const [studentStatuses, setStudentStatuses] = useState({}); // { [studentId]: 'present' | 'absent' | 'late' }
+  const [studentStatuses, setStudentStatuses] = useState({}); // { [studentId]: 'present' | 'absent' }
   const [timingConfig, setTimingConfig] = useState(null);
   const [currentSession, setCurrentSession] = useState('session1'); // 'session1' | 'session2'
+  const [sessionStatusMap, setSessionStatusMap] = useState({
+    session1: false,
+    session2: false,
+  });
   const [isAlreadyMarked, setIsAlreadyMarked] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [switchingSession, setSwitchingSession] = useState(false);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'present' | 'absent'
 
   // Toast & Modal state
   const [toastMessage, setToastMessage] = useState(null);
@@ -179,43 +194,37 @@ export const TakeAttendance = () => {
   }, [selectedBranchId, selectedClassId]);
 
   // Check attendance for a given session
-  const checkAttendanceForSession = useCallback(
+  const fetchSessionCheck = useCallback(
     async (sessionToInspect) => {
-      if (
-        !selectedBranchId ||
-        !selectedYearId ||
-        !selectedClassId ||
-        !selectedSectionId ||
-        !selectedDate
-      ) {
-        return;
-      }
-      try {
-        const checkRes = await api.get(
-          `/attendance/check?branch_id=${selectedBranchId}&academic_year_id=${selectedYearId}&class_id=${selectedClassId}&section_id=${selectedSectionId}&attendance_date=${selectedDate}&session=${sessionToInspect}`
-        );
-
-        if (checkRes?.marked && Array.isArray(checkRes?.records)) {
-          setIsAlreadyMarked(true);
-          const initialMap = {};
-          checkRes.records.forEach((rec) => {
-            if (rec.student_id && rec.status) {
-              initialMap[rec.student_id] = rec.status;
-            }
-          });
-          setStudentStatuses(initialMap);
-        } else {
-          setIsAlreadyMarked(false);
-          setStudentStatuses({});
-        }
-      } catch (err) {
-        console.error('Failed to check attendance records:', err);
-        setIsAlreadyMarked(false);
-        setStudentStatuses({});
-      }
+      const res = await api.get(
+        `/attendance/check?branch_id=${selectedBranchId}&academic_year_id=${selectedYearId}&class_id=${selectedClassId}&section_id=${selectedSectionId}&attendance_date=${selectedDate}&session=${sessionToInspect}`
+      );
+      return res;
     },
     [selectedBranchId, selectedYearId, selectedClassId, selectedSectionId, selectedDate]
   );
+
+  // Apply check response or default all to Present
+  const applySessionCheckResult = (checkRes, studentList, sessionKey) => {
+    const marked = Boolean(
+      checkRes?.marked && Array.isArray(checkRes?.records) && checkRes.records.length > 0
+    );
+
+    setIsAlreadyMarked(marked);
+    setSessionStatusMap((prev) => ({ ...prev, [sessionKey]: marked }));
+
+    if (marked) {
+      const map = buildDefaultPresentMap(studentList);
+      checkRes.records.forEach((r) => {
+        if (r.student_id && r.status) {
+          map[r.student_id] = r.status === 'absent' ? 'absent' : 'present';
+        }
+      });
+      setStudentStatuses(map);
+    } else {
+      setStudentStatuses(buildDefaultPresentMap(studentList));
+    }
+  };
 
   // Load Attendance Handler
   const handleLoadAttendance = async () => {
@@ -231,6 +240,7 @@ export const TakeAttendance = () => {
 
     setLoading(true);
     setSearchTerm('');
+    setStatusFilter('all');
     try {
       // 1. Session Detection & Timing Configuration
       let detectedTiming = null;
@@ -275,7 +285,7 @@ export const TakeAttendance = () => {
           : fallbackRes.students || fallbackRes.data || [];
       }
 
-      // Sort students by roll_no (numeric ascending, then alphanumeric)
+      // Sort students by roll_no
       studentList.sort((a, b) => {
         const rollA = parseInt(a.roll_no, 10);
         const rollB = parseInt(b.roll_no, 10);
@@ -286,24 +296,22 @@ export const TakeAttendance = () => {
 
       setStudents(studentList);
 
-      // 3. Check for existing attendance in this date & session
-      const checkRes = await api.get(
-        `/attendance/check?branch_id=${selectedBranchId}&academic_year_id=${selectedYearId}&class_id=${selectedClassId}&section_id=${selectedSectionId}&attendance_date=${selectedDate}&session=${targetSession}`
-      );
+      // 3. Check existing attendance for session1 (and session2 if enabled) for status badges
+      const hasSession2 = Boolean(detectedTiming?.session2_enabled);
+      const [s1Check, s2Check] = await Promise.all([
+        fetchSessionCheck('session1').catch(() => ({ marked: false, records: [] })),
+        hasSession2
+          ? fetchSessionCheck('session2').catch(() => ({ marked: false, records: [] }))
+          : Promise.resolve({ marked: false, records: [] }),
+      ]);
 
-      if (checkRes?.marked && Array.isArray(checkRes?.records) && checkRes.records.length > 0) {
-        setIsAlreadyMarked(true);
-        const map = {};
-        checkRes.records.forEach((r) => {
-          if (r.student_id && r.status) {
-            map[r.student_id] = r.status;
-          }
-        });
-        setStudentStatuses(map);
-      } else {
-        setIsAlreadyMarked(false);
-        setStudentStatuses({});
-      }
+      setSessionStatusMap({
+        session1: Boolean(s1Check?.marked && s1Check?.records?.length > 0),
+        session2: Boolean(s2Check?.marked && s2Check?.records?.length > 0),
+      });
+
+      const activeCheck = targetSession === 'session2' ? s2Check : s1Check;
+      applySessionCheckResult(activeCheck, studentList, targetSession);
 
       setAttendanceLoaded(true);
     } catch (err) {
@@ -316,62 +324,60 @@ export const TakeAttendance = () => {
 
   // Switch between Session 1 and Session 2
   const handleSwitchSession = async (newSession) => {
-    if (newSession === currentSession) return;
+    if (newSession === currentSession || switchingSession) return;
     setCurrentSession(newSession);
-    await checkAttendanceForSession(newSession);
+    setStatusFilter('all');
+    setSwitchingSession(true);
+    try {
+      const checkRes = await fetchSessionCheck(newSession);
+      applySessionCheckResult(checkRes, students, newSession);
+    } catch (err) {
+      console.error('Failed to check session attendance:', err);
+      setIsAlreadyMarked(false);
+      setStudentStatuses(buildDefaultPresentMap(students));
+    } finally {
+      setSwitchingSession(false);
+    }
   };
 
-  // Single student status toggle
+  // Single student status select (Present or Absent)
   const handleSetStatus = (studentId, status) => {
-    setStudentStatuses((prev) => {
-      if (prev[studentId] === status) {
-        const next = { ...prev };
-        delete next[studentId];
-        return next;
-      }
-      return {
-        ...prev,
-        [studentId]: status,
-      };
-    });
+    setStudentStatuses((prev) => ({
+      ...prev,
+      [studentId]: status,
+    }));
   };
 
-  // Mark all unset students as Present
-  const handleMarkAllPresent = () => {
-    setStudentStatuses((prev) => {
-      const next = { ...prev };
-      const hasUnset = students.some((s) => !next[s.id]);
-      students.forEach((s) => {
-        if (hasUnset) {
-          if (!next[s.id]) next[s.id] = 'present';
-        } else {
-          next[s.id] = 'present';
-        }
-      });
-      return next;
+  // Mark all students as Present or Absent
+  const handleMarkAll = (targetStatus) => {
+    const next = {};
+    students.forEach((s) => {
+      next[s.id] = targetStatus;
     });
+    setStudentStatuses(next);
   };
 
   // Summary statistics
   const summary = useMemo(() => {
     let p = 0;
     let a = 0;
-    let l = 0;
     students.forEach((st) => {
       const s = studentStatuses[st.id];
       if (s === 'present') p++;
       else if (s === 'absent') a++;
-      else if (s === 'late') l++;
     });
-    const markedCount = p + a + l;
+    const markedCount = p + a;
     const unmarkedCount = students.length - markedCount;
+    const percentage =
+      students.length > 0 ? Math.round((p / students.length) * 100) : 0;
+
     return {
       p,
       a,
-      l,
       markedCount,
       unmarkedCount,
       total: students.length,
+      percentage,
     };
   }, [students, studentStatuses]);
 
@@ -406,12 +412,10 @@ export const TakeAttendance = () => {
       const vals = Object.values(statusesToSubmit);
       const pCount = vals.filter((v) => v === 'present').length;
       const aCount = vals.filter((v) => v === 'absent').length;
-      const lCount = vals.filter((v) => v === 'late').length;
 
-      setToastMessage(
-        `Attendance saved! ${pCount} Present · ${aCount} Absent · ${lCount} Late`
-      );
+      setToastMessage(`Attendance saved! ${pCount} Present · ${aCount} Absent`);
       setIsAlreadyMarked(true);
+      setSessionStatusMap((prev) => ({ ...prev, [currentSession]: true }));
       setUnmarkedModalOpen(false);
     } catch (err) {
       console.error('Failed to save attendance:', err);
@@ -452,17 +456,20 @@ export const TakeAttendance = () => {
     return `${parts[0]}:${parts[1]}`;
   };
 
-  // Filter students for search
+  // Filter students by search & status pill
   const filteredStudents = useMemo(() => {
-    if (!searchTerm.trim()) return students;
     const q = searchTerm.toLowerCase().trim();
-    return students.filter(
-      (st) =>
+    return students.filter((st) => {
+      const status = studentStatuses[st.id];
+      if (statusFilter !== 'all' && status !== statusFilter) return false;
+      if (!q) return true;
+      return (
         (st.student_name && st.student_name.toLowerCase().includes(q)) ||
         (st.roll_no && String(st.roll_no).toLowerCase().includes(q)) ||
         (st.admission_no && String(st.admission_no).toLowerCase().includes(q))
-    );
-  }, [students, searchTerm]);
+      );
+    });
+  }, [students, searchTerm, statusFilter, studentStatuses]);
 
   const isFormComplete =
     Boolean(selectedBranchId) &&
@@ -472,7 +479,7 @@ export const TakeAttendance = () => {
     Boolean(selectedDate);
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-5 pb-24">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -484,14 +491,14 @@ export const TakeAttendance = () => {
               Take Student Attendance
             </h1>
             <p className="text-sm text-slate-500">
-              Record daily classroom attendance by section and track real-time headcount
+              All students default to Present — simply mark absentees and save
             </p>
           </div>
         </div>
       </div>
 
-      {/* Top Filter Bar (Sticky, Card-Style) */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-slate-200 shadow-xs transition-shadow">
+      {/* Top Filter Bar (Sticky) */}
+      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-slate-200 shadow-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
           {/* 1. Branch Selector */}
           <div>
@@ -602,7 +609,7 @@ export const TakeAttendance = () => {
             />
           </div>
 
-          {/* 6. Primary Action: Load Attendance */}
+          {/* 6. Load Attendance Button */}
           <div>
             <button
               type="button"
@@ -628,10 +635,10 @@ export const TakeAttendance = () => {
 
       {/* Main Content Area */}
       {attendanceLoaded && (
-        <div className="space-y-5 animate-fade-in">
+        <div className="space-y-4 animate-fade-in">
           {/* Missing Timings Warning Card */}
           {!timingConfig && (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 shadow-xs">
               <div className="flex items-center gap-3">
                 <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
                 <div>
@@ -639,7 +646,7 @@ export const TakeAttendance = () => {
                     No active attendance timing configured for this branch and academic year.
                   </p>
                   <p className="text-xs text-amber-700">
-                    Configure and activate a timing schedule to enable session detection.
+                    Configure and activate a timing schedule to enable session tracking.
                   </p>
                 </div>
               </div>
@@ -655,17 +662,32 @@ export const TakeAttendance = () => {
 
           {/* Active Timing Info Banner (Single-Session Configured) */}
           {timingConfig && !Boolean(timingConfig.session2_enabled) && (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3.5 rounded-2xl bg-brand-50/60 border border-brand-200 text-slate-800 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-4 py-3 rounded-2xl bg-brand-50/60 border border-brand-200 text-slate-800 shadow-xs">
               <div className="flex items-center gap-2.5 text-xs sm:text-sm">
                 <Clock className="w-4 h-4 text-brand-600 shrink-0" />
                 <span>
-                  Active Timing:{' '}
-                  <strong className="text-slate-900">{timingConfig.timing_name}</strong>{' '}
+                  Timing: <strong className="text-slate-900">{timingConfig.timing_name}</strong>{' '}
                   {timingConfig.session1_start && timingConfig.session1_end && (
                     <span className="font-mono text-slate-600">
                       ({formatTime(timingConfig.session1_start)} –{' '}
                       {formatTime(timingConfig.session1_end)})
                     </span>
+                  )}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                    sessionStatusMap.session1
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}
+                >
+                  {sessionStatusMap.session1 ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      Marked
+                    </>
+                  ) : (
+                    'Pending'
                   )}
                 </span>
               </div>
@@ -679,86 +701,154 @@ export const TakeAttendance = () => {
             </div>
           )}
 
-          {/* Session Tabs (Rendered when timing config has session2_enabled = 1) */}
+          {/* Session 1 / Session 2 Tabs with Marked ✓ / Pending Status Badges */}
           {timingConfig && Boolean(timingConfig.session2_enabled) && (
-            <div className="flex flex-col sm:flex-row items-center gap-3 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200 shadow-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200 shadow-xs">
+              {/* Session 1 Tab */}
               <button
                 type="button"
                 onClick={() => handleSwitchSession('session1')}
-                className={`w-full sm:flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
+                disabled={switchingSession}
+                className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-between gap-2 ${
                   currentSession === 'session1'
                     ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
-                <Clock className="w-4 h-4 text-brand-600" />
-                <span>
-                  Session 1: {timingConfig.timing_name || 'Morning'}{' '}
+                <div className="flex items-center gap-2 min-w-0">
+                  <Clock className="w-4 h-4 text-brand-600 shrink-0" />
+                  <span className="truncate">
+                    Session 1: {timingConfig.timing_name || 'Morning'}
+                  </span>
                   {timingConfig.session1_start && timingConfig.session1_end && (
-                    <span className="font-mono text-slate-500 font-normal">
+                    <span className="font-mono text-xs text-slate-500 font-normal shrink-0">
                       ({formatTime(timingConfig.session1_start)} –{' '}
                       {formatTime(timingConfig.session1_end)})
                     </span>
                   )}
+                </div>
+
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
+                    sessionStatusMap.session1
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}
+                >
+                  {sessionStatusMap.session1 ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      Marked
+                    </>
+                  ) : (
+                    'Pending'
+                  )}
                 </span>
-                {currentSession === 'session1' && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                )}
               </button>
 
+              {/* Session 2 Tab */}
               <button
                 type="button"
                 onClick={() => handleSwitchSession('session2')}
-                className={`w-full sm:flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
+                disabled={switchingSession}
+                className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-between gap-2 ${
                   currentSession === 'session2'
                     ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
-                <Clock className="w-4 h-4 text-amber-600" />
-                <span>
-                  Session 2: {timingConfig.session2_name || 'Afternoon Session'}{' '}
+                <div className="flex items-center gap-2 min-w-0">
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span className="truncate">
+                    Session 2: {timingConfig.session2_name || 'Afternoon Session'}
+                  </span>
                   {timingConfig.session2_start && timingConfig.session2_end && (
-                    <span className="font-mono text-slate-500 font-normal">
+                    <span className="font-mono text-xs text-slate-500 font-normal shrink-0">
                       ({formatTime(timingConfig.session2_start)} –{' '}
                       {formatTime(timingConfig.session2_end)})
                     </span>
                   )}
+                </div>
+
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
+                    sessionStatusMap.session2
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}
+                >
+                  {sessionStatusMap.session2 ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      Marked
+                    </>
+                  ) : (
+                    'Pending'
+                  )}
                 </span>
-                {currentSession === 'session2' && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                )}
               </button>
             </div>
           )}
 
           {/* Existing Attendance Notice Banner */}
           {isAlreadyMarked && (
-            <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 shadow-xs">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-              <div className="text-sm">
-                <span className="font-semibold">
-                  Attendance already recorded for this session.
-                </span>{' '}
-                <span className="text-amber-800">You are editing existing records.</span>
-              </div>
+            <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm shadow-xs">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>Already Marked:</strong> You are viewing/editing saved attendance records for
+                this session.
+              </span>
             </div>
           )}
 
-          {/* Student Roster Header & Search Toolbar */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-white rounded-2xl border border-slate-200 shadow-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-slate-900">Enrolled Students</span>
-              <span className="px-2.5 py-0.5 text-xs font-semibold bg-brand-50 text-brand-700 border border-brand-200 rounded-full font-mono">
-                {students.length} Students
+          {/* Compact Toolbar: Quick Filters + Live Counts + Search */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 bg-white rounded-2xl border border-slate-200 shadow-xs">
+            {/* Left: Filter Tabs */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
+                  statusFilter === 'all'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                All ({summary.total})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('present')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
+                  statusFilter === 'present'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                Present ({summary.p})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('absent')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
+                  statusFilter === 'absent'
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                }`}
+              >
+                Absent ({summary.a})
+              </button>
+
+              <span className="hidden sm:inline-block ml-2 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
+                {summary.percentage}% Present
               </span>
             </div>
 
-            {/* Quick in-page Search */}
-            <div className="relative w-full sm:w-64">
+            {/* Right: Search */}
+            <div className="relative w-full lg:w-72">
               <input
                 type="text"
-                placeholder="Search by name or roll..."
+                placeholder="Search by name, roll or adm no..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full text-xs rounded-xl border border-slate-200 pl-8 pr-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -767,7 +857,7 @@ export const TakeAttendance = () => {
             </div>
           </div>
 
-          {/* Student Attendance Grid */}
+          {/* Compact Student Table */}
           {students.length === 0 ? (
             <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 shadow-xs">
               <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
@@ -779,116 +869,154 @@ export const TakeAttendance = () => {
           ) : filteredStudents.length === 0 ? (
             <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 shadow-xs">
               <p className="text-sm font-medium text-slate-600">No matching students found</p>
-              <p className="text-xs text-slate-400 mt-1">Try clearing your search query.</p>
+              <p className="text-xs text-slate-400 mt-1">
+                Try clearing your search or changing the status filter.
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5">
-              {filteredStudents.map((st) => {
-                const currentStatus = studentStatuses[st.id] || null;
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="py-2.5 px-4 w-24">Roll No</th>
+                      <th className="py-2.5 px-4">Student</th>
+                      <th className="py-2.5 px-4 hidden md:table-cell w-44">Admission No</th>
+                      <th className="py-2.5 px-4 hidden sm:table-cell w-28">Gender</th>
+                      <th className="py-2.5 px-4 text-right w-56">Attendance Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {filteredStudents.map((st, idx) => {
+                      const currentStatus = studentStatuses[st.id] || 'present';
+                      const isAbsent = currentStatus === 'absent';
 
-                return (
-                  <div
-                    key={st.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 sm:px-5 sm:py-3.5 bg-white rounded-2xl border border-slate-200 hover:border-slate-300 hover:shadow-xs transition-all gap-3"
-                  >
-                    {/* Left: Roll No badge + Student Info */}
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="inline-flex items-center justify-center min-w-[2.25rem] px-2 py-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 font-mono shrink-0">
-                        {st.roll_no ? `#${st.roll_no}` : '—'}
-                      </span>
+                      return (
+                        <tr
+                          key={st.id}
+                          className={`transition-colors ${
+                            isAbsent
+                              ? 'bg-rose-50/70 hover:bg-rose-50'
+                              : idx % 2 === 0
+                              ? 'bg-white hover:bg-slate-50/80'
+                              : 'bg-slate-50/30 hover:bg-slate-50/80'
+                          }`}
+                        >
+                          {/* Roll No */}
+                          <td
+                            className={`py-2 px-4 border-l-4 ${
+                              isAbsent ? 'border-l-rose-500' : 'border-l-emerald-500/70'
+                            }`}
+                          >
+                            <span className="inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 text-xs font-bold rounded-md bg-slate-100 text-slate-700 font-mono">
+                              {st.roll_no ? `#${st.roll_no}` : '—'}
+                            </span>
+                          </td>
 
-                      <div className="w-9 h-9 rounded-full bg-brand-50 text-brand-700 border border-brand-100 flex items-center justify-center font-bold text-xs shrink-0">
-                        {st.student_name ? st.student_name.charAt(0).toUpperCase() : 'S'}
-                      </div>
+                          {/* Student Name + Mobile fallback meta */}
+                          <td className="py-2 px-4">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div
+                                className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                                  isAbsent
+                                    ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                                    : 'bg-brand-50 text-brand-700 border border-brand-100'
+                                }`}
+                              >
+                                {st.student_name ? st.student_name.charAt(0).toUpperCase() : 'S'}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 text-xs sm:text-sm truncate">
+                                  {st.student_name}
+                                </div>
+                                <div className="text-[11px] text-slate-400 font-mono md:hidden">
+                                  Adm: {st.admission_no || 'N/A'}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
 
-                      <div className="truncate">
-                        <div className="font-semibold text-slate-900 text-sm truncate">
-                          {st.student_name}
-                        </div>
-                        <div className="text-[11px] text-slate-400 flex items-center gap-2 font-mono">
-                          <span>Adm: {st.admission_no || 'N/A'}</span>
-                          {st.gender && <span className="capitalize">· {st.gender}</span>}
-                        </div>
-                      </div>
-                    </div>
+                          {/* Admission No */}
+                          <td className="py-2 px-4 hidden md:table-cell text-xs text-slate-500 font-mono">
+                            {st.admission_no || 'N/A'}
+                          </td>
 
-                    {/* Right: Three status pill buttons */}
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                      {/* Present Pill */}
-                      <button
-                        type="button"
-                        onClick={() => handleSetStatus(st.id, 'present')}
-                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                          currentStatus === 'present'
-                            ? 'bg-emerald-600 text-white border border-emerald-600 shadow-xs ring-2 ring-emerald-600/20'
-                            : 'border border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-50'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Present</span>
-                      </button>
+                          {/* Gender */}
+                          <td className="py-2 px-4 hidden sm:table-cell text-xs text-slate-500 capitalize">
+                            {st.gender || '—'}
+                          </td>
 
-                      {/* Absent Pill */}
-                      <button
-                        type="button"
-                        onClick={() => handleSetStatus(st.id, 'absent')}
-                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                          currentStatus === 'absent'
-                            ? 'bg-rose-600 text-white border border-rose-600 shadow-xs ring-2 ring-rose-600/20'
-                            : 'border border-rose-300 text-rose-700 bg-white hover:bg-rose-50'
-                        }`}
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Absent</span>
-                      </button>
+                          {/* Present / Absent Segmented Buttons */}
+                          <td className="py-2 px-4 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleSetStatus(st.id, 'present')}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                  currentStatus === 'present'
+                                    ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-600/20'
+                                    : 'border border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50'
+                                }`}
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Present</span>
+                              </button>
 
-                      {/* Late Pill */}
-                      <button
-                        type="button"
-                        onClick={() => handleSetStatus(st.id, 'late')}
-                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                          currentStatus === 'late'
-                            ? 'bg-amber-500 text-white border border-amber-500 shadow-xs ring-2 ring-amber-500/20'
-                            : 'border border-amber-300 text-amber-700 bg-white hover:bg-amber-50'
-                        }`}
-                      >
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>Late</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                              <button
+                                type="button"
+                                onClick={() => handleSetStatus(st.id, 'absent')}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                                  currentStatus === 'absent'
+                                    ? 'bg-rose-600 text-white shadow-xs ring-2 ring-rose-600/20'
+                                    : 'border border-rose-200 text-rose-700 bg-white hover:bg-rose-50'
+                                }`}
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>Absent</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
           {/* Sticky Bottom Action Bar */}
           {students.length > 0 && (
-            <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 md:-mx-8 px-4 sm:px-6 md:px-8 py-3.5 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
-              {/* Quick Action: Mark All Present */}
-              <button
-                type="button"
-                onClick={handleMarkAllPresent}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold text-xs transition-colors shadow-xs"
-              >
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Mark All Present</span>
-              </button>
+            <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 md:-mx-8 px-4 sm:px-6 md:px-8 py-3 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+              {/* Bulk Actions */}
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => handleMarkAll('present')}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold text-xs transition-colors"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>All Present</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMarkAll('absent')}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold text-xs transition-colors"
+                >
+                  <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                  <span>All Absent</span>
+                </button>
+              </div>
 
               {/* Headcount Live Summary */}
-              <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 font-mono shadow-inner">
-                <span className="text-slate-500">Summary:</span>
-                <span className="text-emerald-700 font-bold">{summary.p}P</span>
+              <div className="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 font-mono shadow-inner">
+                <span className="text-emerald-700 font-bold">{summary.p} Present</span>
                 <span className="text-slate-300">·</span>
-                <span className="text-rose-700 font-bold">{summary.a}A</span>
+                <span className="text-rose-700 font-bold">{summary.a} Absent</span>
                 <span className="text-slate-300">·</span>
-                <span className="text-amber-700 font-bold">{summary.l}L</span>
-                <span className="text-slate-500 font-normal">of {summary.total}</span>
-                {summary.unmarkedCount > 0 && (
-                  <span className="ml-1 text-amber-600 text-xs font-medium">
-                    ({summary.unmarkedCount} unmarked)
-                  </span>
-                )}
+                <span className="text-slate-600">
+                  {summary.total} Total ({summary.percentage}%)
+                </span>
               </div>
 
               {/* Save Attendance Button */}
@@ -901,12 +1029,12 @@ export const TakeAttendance = () => {
                 {saving ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Saving Attendance...</span>
+                    <span>Saving...</span>
                   </>
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Save Attendance</span>
+                    <span>{isAlreadyMarked ? 'Update Attendance' : 'Save Attendance'}</span>
                   </>
                 )}
               </button>
@@ -915,7 +1043,7 @@ export const TakeAttendance = () => {
         </div>
       )}
 
-      {/* Confirmation Modal for Unmarked Students */}
+      {/* Confirmation Modal for Unmarked Students (Safety Fallback) */}
       <Modal
         isOpen={unmarkedModalOpen}
         onClose={() => setUnmarkedModalOpen(false)}
@@ -930,7 +1058,8 @@ export const TakeAttendance = () => {
                 {summary.unmarkedCount} student{summary.unmarkedCount === 1 ? '' : 's'} still unmarked
               </p>
               <p className="text-amber-700 mt-1 leading-relaxed">
-                Some students in this section do not have an attendance status selected. How would you like to proceed?
+                Some students in this section do not have an attendance status selected. How would
+                you like to proceed?
               </p>
             </div>
           </div>
@@ -967,7 +1096,7 @@ export const TakeAttendance = () => {
         </div>
       </Modal>
 
-      {/* Toast Notification (Fixed bottom-right div, auto-dismisses after 3s) */}
+      {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 bg-slate-900 text-white rounded-xl shadow-xl animate-fade-in border border-slate-800">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
