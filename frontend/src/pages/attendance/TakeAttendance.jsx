@@ -675,11 +675,10 @@ export const TakeAttendance = () => {
                   )}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                    sessionStatusMap.session1
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${sessionStatusMap.session1
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}
+                    }`}
                 >
                   {sessionStatusMap.session1 ? (
                     <>
@@ -709,11 +708,10 @@ export const TakeAttendance = () => {
                 type="button"
                 onClick={() => handleSwitchSession('session1')}
                 disabled={switchingSession}
-                className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-between gap-2 ${
-                  currentSession === 'session1'
+                className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-between gap-2 ${currentSession === 'session1'
                     ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <Clock className="w-4 h-4 text-brand-600 shrink-0" />
@@ -729,11 +727,10 @@ export const TakeAttendance = () => {
                 </div>
 
                 <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
-                    sessionStatusMap.session1
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${sessionStatusMap.session1
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}
+                    }`}
                 >
                   {sessionStatusMap.session1 ? (
                     <>
@@ -751,11 +748,10 @@ export const TakeAttendance = () => {
                 type="button"
                 onClick={() => handleSwitchSession('session2')}
                 disabled={switchingSession}
-                className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-between gap-2 ${
-                  currentSession === 'session2'
+                className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-between gap-2 ${currentSession === 'session2'
                     ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <Clock className="w-4 h-4 text-amber-600 shrink-0" />
@@ -771,11 +767,10 @@ export const TakeAttendance = () => {
                 </div>
 
                 <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
-                    sessionStatusMap.session2
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${sessionStatusMap.session2
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}
+                    }`}
                 >
                   {sessionStatusMap.session2 ? (
                     <>
@@ -808,33 +803,30 @@ export const TakeAttendance = () => {
               <button
                 type="button"
                 onClick={() => setStatusFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
-                  statusFilter === 'all'
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${statusFilter === 'all'
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
+                  }`}
               >
                 All ({summary.total})
               </button>
               <button
                 type="button"
                 onClick={() => setStatusFilter('present')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
-                  statusFilter === 'present'
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${statusFilter === 'present'
                     ? 'bg-emerald-600 text-white border-emerald-600'
                     : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                }`}
+                  }`}
               >
                 Present ({summary.p})
               </button>
               <button
                 type="button"
                 onClick={() => setStatusFilter('absent')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${
-                  statusFilter === 'absent'
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors border ${statusFilter === 'absent'
                     ? 'bg-rose-600 text-white border-rose-600'
                     : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                }`}
+                  }`}
               >
                 Absent ({summary.a})
               </button>
@@ -894,19 +886,17 @@ export const TakeAttendance = () => {
                       return (
                         <tr
                           key={st.id}
-                          className={`transition-colors ${
-                            isAbsent
+                          className={`transition-colors ${isAbsent
                               ? 'bg-rose-50/70 hover:bg-rose-50'
                               : idx % 2 === 0
-                              ? 'bg-white hover:bg-slate-50/80'
-                              : 'bg-slate-50/30 hover:bg-slate-50/80'
-                          }`}
+                                ? 'bg-white hover:bg-slate-50/80'
+                                : 'bg-slate-50/30 hover:bg-slate-50/80'
+                            }`}
                         >
                           {/* Roll No */}
                           <td
-                            className={`py-2 px-4 border-l-4 ${
-                              isAbsent ? 'border-l-rose-500' : 'border-l-emerald-500/70'
-                            }`}
+                            className={`py-2 px-4 border-l-4 ${isAbsent ? 'border-l-rose-500' : 'border-l-emerald-500/70'
+                              }`}
                           >
                             <span className="inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 text-xs font-bold rounded-md bg-slate-100 text-slate-700 font-mono">
                               {st.roll_no ? `#${st.roll_no}` : '—'}
@@ -917,11 +907,10 @@ export const TakeAttendance = () => {
                           <td className="py-2 px-4">
                             <div className="flex items-center gap-2.5 min-w-0">
                               <div
-                                className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                                  isAbsent
+                                className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${isAbsent
                                     ? 'bg-rose-100 text-rose-700 border border-rose-200'
                                     : 'bg-brand-50 text-brand-700 border border-brand-100'
-                                }`}
+                                  }`}
                               >
                                 {st.student_name ? st.student_name.charAt(0).toUpperCase() : 'S'}
                               </div>
@@ -952,11 +941,10 @@ export const TakeAttendance = () => {
                               <button
                                 type="button"
                                 onClick={() => handleSetStatus(st.id, 'present')}
-                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                                  currentStatus === 'present'
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${currentStatus === 'present'
                                     ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-600/20'
                                     : 'border border-emerald-200 text-emerald-700 bg-white hover:bg-emerald-50'
-                                }`}
+                                  }`}
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>Present</span>
@@ -965,11 +953,10 @@ export const TakeAttendance = () => {
                               <button
                                 type="button"
                                 onClick={() => handleSetStatus(st.id, 'absent')}
-                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                                  currentStatus === 'absent'
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${currentStatus === 'absent'
                                     ? 'bg-rose-600 text-white shadow-xs ring-2 ring-rose-600/20'
                                     : 'border border-rose-200 text-rose-700 bg-white hover:bg-rose-50'
-                                }`}
+                                  }`}
                               >
                                 <XCircle className="w-3.5 h-3.5" />
                                 <span>Absent</span>
@@ -985,9 +972,9 @@ export const TakeAttendance = () => {
             </div>
           )}
 
-          {/* Sticky Bottom Action Bar */}
+          {/* Bottom Action Bar (Non-Sticky) */}
           {students.length > 0 && (
-            <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 md:-mx-8 px-4 sm:px-6 md:px-8 py-3 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="mt-3 px-4 sm:px-6 md:px-8 py-3 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
               {/* Bulk Actions */}
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
