@@ -138,11 +138,6 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
       icon: BookMarked,
     },
     {
-      label: 'TC & Inactive Records',
-      path: '/certificates/tc',
-      icon: FileBadge,
-    },
-    {
       label: 'Credential Setup',
       path: '/students/credentials',
       icon: KeyRound,
