@@ -34,21 +34,8 @@ export const getAcademicGroups = async (req, res, next) => {
 
     sql += ' ORDER BY ag.name ASC';
 
+    // Removed the loop that fetches subjects for each group
     const groups = await query(sql, params);
-
-    // Fetch subjects for each group
-    for (const group of groups) {
-      const [subjects] = await pool.query(
-        `SELECT s.id, s.name, s.code, s.type
-         FROM academic_group_subjects ags
-         JOIN subjects s ON ags.subject_id = s.id
-         WHERE ags.group_id = ?
-         ORDER BY s.name ASC`,
-        [group.id]
-      );
-      group.subjects = subjects;
-      group.subject_ids = subjects.map((s) => s.id);
-    }
 
     res.json({ groups });
   } catch (error) {
@@ -74,17 +61,6 @@ export const getAcademicGroupById = async (req, res, next) => {
     }
 
     const group = rows[0];
-    const [subjects] = await pool.query(
-      `SELECT s.id, s.name, s.code, s.type
-       FROM academic_group_subjects ags
-       JOIN subjects s ON ags.subject_id = s.id
-       WHERE ags.group_id = ?
-       ORDER BY s.name ASC`,
-      [group.id]
-    );
-
-    group.subjects = subjects;
-    group.subject_ids = subjects.map((s) => s.id);
 
     res.json({ group });
   } catch (error) {
@@ -95,7 +71,8 @@ export const getAcademicGroupById = async (req, res, next) => {
 export const createAcademicGroup = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
-    const { branch_id, class_id, name, code, description, subject_ids = [] } = req.body;
+    // Removed subject_ids from destructuring
+    const { branch_id, class_id, name, code, description } = req.body;
 
     const userBranchId = req.user.role !== 'super_admin' ? req.user.branch_id : null;
     const effectiveBranchId = userBranchId || branch_id;
@@ -117,14 +94,7 @@ export const createAcademicGroup = async (req, res, next) => {
 
     const groupId = groupResult.insertId;
 
-    if (Array.isArray(subject_ids) && subject_ids.length > 0) {
-      for (const subjId of subject_ids) {
-        await conn.query(
-          `INSERT IGNORE INTO academic_group_subjects (group_id, subject_id) VALUES (?, ?)`,
-          [groupId, Number(subjId)]
-        );
-      }
-    }
+    // Removed the loop that inserts into academic_group_subjects
 
     await conn.commit();
 
@@ -144,7 +114,8 @@ export const updateAcademicGroup = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     const { id } = req.params;
-    const { name, code, description, status, subject_ids } = req.body;
+    // Removed subject_ids from destructuring
+    const { name, code, description, status } = req.body;
 
     const [existing] = await conn.query('SELECT * FROM academic_groups WHERE id = ?', [id]);
     if (existing.length === 0) {
@@ -165,15 +136,7 @@ export const updateAcademicGroup = async (req, res, next) => {
       [name ? name.trim() : null, code ? code.trim() : null, description !== undefined ? description : null, status || null, id]
     );
 
-    if (Array.isArray(subject_ids)) {
-      await conn.query('DELETE FROM academic_group_subjects WHERE group_id = ?', [id]);
-      for (const subjId of subject_ids) {
-        await conn.query(
-          `INSERT IGNORE INTO academic_group_subjects (group_id, subject_id) VALUES (?, ?)`,
-          [id, Number(subjId)]
-        );
-      }
-    }
+    // Removed the DELETE and INSERT loop for academic_group_subjects
 
     await conn.commit();
     res.json({ message: 'Academic group updated successfully' });
@@ -210,6 +173,11 @@ export const deleteAcademicGroup = async (req, res, next) => {
   }
 };
 
+// ---------------------------------------------------------
+// NOTE: getSubjectMappingMatrix and saveSubjectMappings 
+// are kept intact below because they are used by the 
+// "SubjectMapping" page (Student Subject allocation).
+// ---------------------------------------------------------
 export const getSubjectMappingMatrix = async (req, res, next) => {
   try {
     const { branch_id, academic_year_id, class_id, section_id } = req.query;

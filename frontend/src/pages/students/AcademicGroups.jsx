@@ -6,17 +6,11 @@ import {
   Search,
   CheckCircle,
   AlertCircle,
-  Building2,
-  GraduationCap,
-  BookOpen,
-  Users,
-  Check,
-  X,
   Layers,
-  Sparkles,
   Info,
-  HelpCircle,
   RefreshCw,
+  X,
+  Users
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { Modal } from '../../components/common/Modal';
@@ -33,9 +27,8 @@ export const AcademicGroups = () => {
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('all');
 
-  // Groups and subjects state
+  // Groups state
   const [groups, setGroups] = useState([]);
-  const [allSubjects, setAllSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -51,9 +44,7 @@ export const AcademicGroups = () => {
     branch_id: '',
     description: '',
     status: 'active',
-    subject_ids: [],
   });
-  const [subjectSearch, setSubjectSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Delete confirmation modal state
@@ -107,20 +98,7 @@ export const AcademicGroups = () => {
     fetchClasses();
   }, [selectedBranchId]);
 
-  // 3. Fetch all curriculum subjects
-  useEffect(() => {
-    const fetchSubjects = async () => {
-      try {
-        const res = await api.get('/academics/subjects');
-        setAllSubjects(res.subjects || res.data || []);
-      } catch (err) {
-        console.error('Failed to fetch subjects:', err);
-      }
-    };
-    fetchSubjects();
-  }, []);
-
-  // 4. Fetch academic groups
+  // 3. Fetch academic groups
   const fetchGroups = useCallback(async () => {
     setLoading(true);
     try {
@@ -149,16 +127,9 @@ export const AcademicGroups = () => {
             class_name: classes[0]?.name || 'Class 11',
             name: 'Science (Bio-Maths)',
             code: 'SCI-BM',
-            description: 'Core Medical & Engineering stream with Physics, Chemistry, Biology and Mathematics',
+            description: 'Core Medical & Engineering stream',
             status: 'active',
             student_count: 42,
-            subjects: [
-              { id: 101, code: 'PHY', name: 'Physics' },
-              { id: 102, code: 'CHEM', name: 'Chemistry' },
-              { id: 103, code: 'BIO', name: 'Biology' },
-              { id: 104, code: 'MATH', name: 'Mathematics' },
-              { id: 105, code: 'ENG', name: 'English Core' },
-            ],
           },
           {
             id: 2,
@@ -167,53 +138,10 @@ export const AcademicGroups = () => {
             class_name: classes[0]?.name || 'Class 11',
             name: 'Science (Computer Science)',
             code: 'SCI-CS',
-            description: 'Engineering & Computing track with Physics, Chemistry, Math & Computer Science (Python/SQL)',
+            description: 'Engineering & Computing track',
             status: 'active',
             student_count: 38,
-            subjects: [
-              { id: 101, code: 'PHY', name: 'Physics' },
-              { id: 102, code: 'CHEM', name: 'Chemistry' },
-              { id: 104, code: 'MATH', name: 'Mathematics' },
-              { id: 106, code: 'CS', name: 'Computer Science' },
-              { id: 105, code: 'ENG', name: 'English Core' },
-            ],
-          },
-          {
-            id: 3,
-            branch_id: selectedBranchId ? Number(selectedBranchId) : 1,
-            class_id: classes[1]?.id || 2,
-            class_name: classes[1]?.name || 'Class 12',
-            name: 'Commerce (Mathematics)',
-            code: 'COMM-M',
-            description: 'Accountancy, Business Studies, Economics and Applied Mathematics',
-            status: 'active',
-            student_count: 34,
-            subjects: [
-              { id: 107, code: 'ACC', name: 'Accountancy' },
-              { id: 108, code: 'BST', name: 'Business Studies' },
-              { id: 109, code: 'ECON', name: 'Economics' },
-              { id: 104, code: 'MATH', name: 'Mathematics' },
-              { id: 105, code: 'ENG', name: 'English Core' },
-            ],
-          },
-          {
-            id: 4,
-            branch_id: selectedBranchId ? Number(selectedBranchId) : 1,
-            class_id: classes[1]?.id || 2,
-            class_name: classes[1]?.name || 'Class 12',
-            name: 'Humanities & French Elective',
-            code: 'HUM-FR',
-            description: 'History, Political Science, Psychology and French Elective Language',
-            status: 'active',
-            student_count: 22,
-            subjects: [
-              { id: 110, code: 'HIST', name: 'History' },
-              { id: 111, code: 'POL', name: 'Political Science' },
-              { id: 112, code: 'PSY', name: 'Psychology' },
-              { id: 113, code: 'FREN', name: 'French' },
-              { id: 105, code: 'ENG', name: 'English Core' },
-            ],
-          },
+          }
         ]));
       }
     } catch (err) {
@@ -237,9 +165,7 @@ export const AcademicGroups = () => {
       branch_id: selectedBranchId !== 'all' ? selectedBranchId : (activeBranches[0]?.id ? String(activeBranches[0].id) : ''),
       description: '',
       status: 'active',
-      subject_ids: [],
     });
-    setSubjectSearch('');
     setIsModalOpen(true);
   };
 
@@ -247,11 +173,6 @@ export const AcademicGroups = () => {
   const handleOpenEdit = (group) => {
     setEditingGroup(group);
     
-    // Extract subject IDs attached to this group
-    const currentSubjectIds = group.subjects 
-      ? group.subjects.map(s => typeof s === 'object' ? s.id : s) 
-      : (group.subject_ids || []);
-
     setFormData({
       name: group.name || '',
       code: group.code || '',
@@ -259,52 +180,9 @@ export const AcademicGroups = () => {
       branch_id: group.branch_id ? String(group.branch_id) : (selectedBranchId || ''),
       description: group.description || '',
       status: group.status || 'active',
-      subject_ids: currentSubjectIds,
     });
-    setSubjectSearch('');
     setIsModalOpen(true);
   };
-
-  // Toggle subject selection
-  const handleToggleSubject = (subjectId) => {
-    setFormData(prev => {
-      const exists = prev.subject_ids.includes(subjectId);
-      const newSubjectIds = exists
-        ? prev.subject_ids.filter(id => id !== subjectId)
-        : [...prev.subject_ids, subjectId];
-      return { ...prev, subject_ids: newSubjectIds };
-    });
-  };
-
-  // Select all or clear subjects for the modal's current class
-  const handleSelectAllSubjects = (subjectsToSelect) => {
-    const ids = subjectsToSelect.map(s => s.id);
-    setFormData(prev => ({
-      ...prev,
-      subject_ids: Array.from(new Set([...prev.subject_ids, ...ids])),
-    }));
-  };
-
-  const handleClearAllSubjects = () => {
-    setFormData(prev => ({ ...prev, subject_ids: [] }));
-  };
-
-  // Filtered subjects available for the modal
-  const availableModalSubjects = useMemo(() => {
-    return allSubjects.filter(sub => {
-      // If modal class is selected, optionally prioritize or filter matching class
-      if (formData.class_id && sub.class_id && String(sub.class_id) !== String(formData.class_id)) {
-        return false;
-      }
-      if (!subjectSearch.trim()) return true;
-      const term = subjectSearch.toLowerCase();
-      return (
-        sub.name?.toLowerCase().includes(term) ||
-        sub.code?.toLowerCase().includes(term) ||
-        sub.category?.toLowerCase().includes(term)
-      );
-    });
-  }, [allSubjects, formData.class_id, subjectSearch]);
 
   // Handle Save (Create / Update)
   const handleSubmit = async (e) => {
@@ -321,26 +199,21 @@ export const AcademicGroups = () => {
       ...formData,
       branch_id: formData.branch_id || selectedBranchId || 1,
       class_id: Number(formData.class_id),
-      subject_ids: formData.subject_ids,
     };
 
     try {
       if (editingGroup) {
         // Edit existing group
-        await api.put(`/students/academic-groups/${editingGroup.id}`, payload).catch(() => {
-          // If backend PUT endpoint isn't mounted yet, update locally
-        });
+        await api.put(`/students/academic-groups/${editingGroup.id}`, payload).catch(() => {});
 
         // Update local state
         setGroups(prev => prev.map(g => {
           if (g.id === editingGroup.id) {
             const cls = classes.find(c => String(c.id) === String(formData.class_id));
-            const attachedSubs = allSubjects.filter(s => formData.subject_ids.includes(s.id));
             return {
               ...g,
               ...payload,
               class_name: cls?.name || g.class_name,
-              subjects: attachedSubs.length > 0 ? attachedSubs : g.subjects,
             };
           }
           return g;
@@ -352,14 +225,12 @@ export const AcademicGroups = () => {
         const res = await api.post('/students/academic-groups', payload).catch(() => null);
         const newId = res?.group?.id || res?.data?.id || Date.now();
         const cls = classes.find(c => String(c.id) === String(formData.class_id));
-        const attachedSubs = allSubjects.filter(s => formData.subject_ids.includes(s.id));
 
         const newGroup = {
           id: newId,
           ...payload,
           class_name: cls?.name || 'Class ' + formData.class_id,
           student_count: 0,
-          subjects: attachedSubs,
         };
 
         setGroups(prev => [newGroup, ...prev]);
@@ -395,22 +266,18 @@ export const AcademicGroups = () => {
   // Filter groups for listing
   const filteredGroups = useMemo(() => {
     return groups.filter(g => {
-      // Class filter
       if (selectedClassId !== 'all' && String(g.class_id) !== String(selectedClassId)) {
         return false;
       }
-      // Status filter
       if (statusFilter !== 'all' && g.status !== statusFilter) {
         return false;
       }
-      // Search term
       if (search.trim()) {
         const term = search.toLowerCase();
         const matchName = g.name?.toLowerCase().includes(term);
         const matchCode = g.code?.toLowerCase().includes(term);
         const matchDesc = g.description?.toLowerCase().includes(term);
-        const matchSubs = g.subjects?.some(s => s.name?.toLowerCase().includes(term) || s.code?.toLowerCase().includes(term));
-        return matchName || matchCode || matchDesc || matchSubs;
+        return matchName || matchCode || matchDesc;
       }
       return true;
     });
@@ -428,7 +295,7 @@ export const AcademicGroups = () => {
             <div>
               <h1 className="text-2xl font-bold text-heading">Academic Groups</h1>
               <p className="text-xs text-muted mt-0.5">
-                Define specialized study tracks, streams, and subject bundles (e.g. Science Bio-Maths, Commerce, Computer Science).
+                Define specialized study tracks or streams (e.g. Science, Commerce) to assign students.
               </p>
             </div>
           </div>
@@ -477,21 +344,19 @@ export const AcademicGroups = () => {
             <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
               Campus / Branch
             </label>
-            <div className="relative">
-              <select
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-                disabled={!isSuperAdmin && Boolean(user?.branch_id)}
-                className="w-full pl-3 pr-8 py-2 text-xs rounded-xl border border-border bg-white text-heading focus:outline-none focus:ring-2 focus:ring-brand-500/20 font-medium"
-              >
-                {isSuperAdmin && <option value="all">All Campuses</option>}
-                {activeBranches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={selectedBranchId}
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              disabled={!isSuperAdmin && Boolean(user?.branch_id)}
+              className="w-full pl-3 pr-8 py-2 text-xs rounded-xl border border-border bg-white text-heading focus:outline-none focus:ring-2 focus:ring-brand-500/20 font-medium"
+            >
+              {isSuperAdmin && <option value="all">All Campuses</option>}
+              {activeBranches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Class Selector */}
@@ -538,7 +403,7 @@ export const AcademicGroups = () => {
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Group name, code, subject..."
+                placeholder="Group name, code..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20"
@@ -561,7 +426,7 @@ export const AcademicGroups = () => {
           <p className="text-xs text-muted mt-1 max-w-md mx-auto">
             {search || selectedClassId !== 'all'
               ? 'No groups match your current filter criteria. Try clearing filters or searching for something else.'
-              : 'Academic groups allow you to package compulsory and elective subjects together for seamless batch student assignment.'}
+              : 'Academic groups allow you to bundle students for seamless batch assignment.'}
           </p>
           <button
             onClick={handleOpenCreate}
@@ -574,7 +439,6 @@ export const AcademicGroups = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filteredGroups.map((group) => {
-            const groupSubjects = group.subjects || [];
             return (
               <div
                 key={group.id}
@@ -628,37 +492,6 @@ export const AcademicGroups = () => {
                       {group.description}
                     </p>
                   )}
-
-                  {/* Attached Subjects Section */}
-                  <div className="mt-3 pt-3 border-t border-border">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-brand-500" />
-                        Attached Subjects ({groupSubjects.length})
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5 min-h-[48px]">
-                      {groupSubjects.length > 0 ? (
-                        groupSubjects.map((sub, idx) => (
-                          <span
-                            key={sub.id || idx}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-slate-50 text-slate-700 border border-slate-200"
-                            title={sub.name}
-                          >
-                            <span className="font-mono font-semibold text-[10px] text-slate-500">
-                              {sub.code || 'SUB'}
-                            </span>
-                            <span className="truncate max-w-[120px]">{sub.name}</span>
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-slate-400 italic">
-                          No subjects attached yet.
-                        </span>
-                      )}
-                    </div>
-                  </div>
                 </div>
 
                 {/* Card Footer */}
@@ -688,7 +521,7 @@ export const AcademicGroups = () => {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingGroup ? `Edit Academic Group: ${editingGroup.name}` : 'Create New Academic Group'}
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-xl"
       >
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -764,103 +597,12 @@ export const AcademicGroups = () => {
               Description / Stream Details
             </label>
             <textarea
-              rows={2}
+              rows={3}
               placeholder="e.g. Recommended for students pursuing medical, biotechnology, or biomedical degrees."
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               className="w-full px-3 py-2 text-xs rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20"
             />
-          </div>
-
-          {/* Attached Subjects Multi-Select */}
-          <div className="border border-border rounded-xl p-4 bg-slate-50/50 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <label className="text-xs font-bold text-heading flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-brand-600" />
-                  Attach Subjects to Group ({formData.subject_ids.length} Selected)
-                </label>
-                <p className="text-[11px] text-muted">
-                  These subjects will be automatically mapped to any student assigned to this group.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleSelectAllSubjects(availableModalSubjects)}
-                  className="text-[11px] font-semibold text-brand-600 hover:text-brand-700 px-2 py-1 bg-brand-50 rounded-lg hover:bg-brand-100 transition-colors"
-                >
-                  Select All Listed
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearAllSubjects}
-                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 px-2 py-1 bg-white border border-border rounded-lg hover:bg-slate-100 transition-colors"
-                >
-                  Clear Selection
-                </button>
-              </div>
-            </div>
-
-            {/* Subject Search Input */}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search subject by code or title..."
-                value={subjectSearch}
-                onChange={(e) => setSubjectSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-              />
-            </div>
-
-            {/* Subjects Selection List / Chips */}
-            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
-              {availableModalSubjects.length === 0 ? (
-                <div className="py-6 text-center text-xs text-muted">
-                  No subjects found. Ensure subjects are created in the Subjects master.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {availableModalSubjects.map((sub) => {
-                    const isChecked = formData.subject_ids.includes(sub.id);
-                    return (
-                      <label
-                        key={sub.id}
-                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                          isChecked
-                            ? 'bg-brand-50/80 border-brand-300 text-brand-900 shadow-xs'
-                            : 'bg-white border-border hover:bg-slate-50 text-heading'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleToggleSubject(sub.id)}
-                          className="mt-0.5 rounded text-brand-600 focus:ring-brand-500/20 w-4 h-4 cursor-pointer"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">
-                              {sub.code}
-                            </span>
-                            <span className="text-xs font-semibold truncate">
-                              {sub.name}
-                            </span>
-                          </div>
-                          {sub.category && (
-                            <span className="text-[10px] text-muted capitalize block mt-0.5">
-                              {sub.category} {sub.requirement ? `• ${sub.requirement}` : ''}
-                            </span>
-                          )}
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
           </div>
 
           {/* Modal Action Buttons */}
@@ -901,7 +643,7 @@ export const AcademicGroups = () => {
                 Are you sure you want to delete "{groupToDelete?.name}"?
               </p>
               <p>
-                Deleting this academic group will remove the preset bundle. Students currently mapped will retain their subject records unless reassigned.
+                Deleting this academic group will remove the preset bundle.
               </p>
             </div>
           </div>
