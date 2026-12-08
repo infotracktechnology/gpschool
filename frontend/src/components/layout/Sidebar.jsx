@@ -139,7 +139,7 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
     },
     {
       label: 'TC & Inactive Records',
-      path: '/students/tc',
+      path: '/certificates/tc',
       icon: FileBadge,
     },
     {

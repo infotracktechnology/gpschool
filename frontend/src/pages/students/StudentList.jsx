@@ -665,26 +665,6 @@ export const StudentList = () => {
                             <Edit className="w-4 h-4" />
                           </button>
 
-                          {student.status !== 'transferred' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setQuickTcStudent(student);
-                                setTcFormData({
-                                  leaving_date: new Date().toISOString().slice(0, 10),
-                                  reason_for_leaving: 'Parent Request / Relocation',
-                                  conduct: 'Good',
-                                  dues_cleared: 'yes',
-                                  remarks: '',
-                                });
-                              }}
-                              className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                              title="Quick Issue Transfer Certificate (TC)"
-                            >
-                              <FileText className="w-4 h-4" />
-                            </button>
-                          )}
-
                           <button
                             type="button"
                             onClick={() => setDeleteStudentTarget(student)}

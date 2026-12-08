@@ -269,7 +269,6 @@ export default function App() {
             <Route path="students/promotion" element={<StudentPromotion />} />
             <Route path="students/academic-groups" element={<AcademicGroups />} />
             <Route path="students/subject-mapping" element={<SubjectMapping />} />
-            <Route path="students/tc" element={<InactiveTC />} />
             <Route path="students/credentials" element={<BulkCredentials />} />
 
             {/* Attendance Module Routes */}
