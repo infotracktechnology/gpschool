@@ -59,8 +59,8 @@ export const getStudents = async (req, res, next) => {
     if (academic_year_id) {
       sql += ' AND se.academic_year_id = ?';
       params.push(Number(academic_year_id));
-    } 
-    
+    }
+
     if (class_id) {
       sql += ' AND se.class_id = ?';
       params.push(Number(class_id));
@@ -141,7 +141,6 @@ export const getStudentById = async (req, res, next) => {
 
     const student = students[0];
 
-    // Fetch all enrollments
     const [enrollments] = await pool.query(
       `SELECT se.*,
               c.name AS class_name,
@@ -180,7 +179,6 @@ export const getStudentById = async (req, res, next) => {
       student.academic_group_id = currentEnrollment.academic_group_id;
     }
 
-    // Fetch subject mappings
     let subjects = [];
     if (currentEnrollment) {
       const [subjRows] = await pool.query(
@@ -194,7 +192,6 @@ export const getStudentById = async (req, res, next) => {
       subjects = subjRows;
     }
 
-    // Fetch transfer certificates
     const [tcs] = await pool.query(
       `SELECT tc.*, b.name AS branch_name, u.name AS created_by_name
        FROM transfer_certificates tc
@@ -205,7 +202,6 @@ export const getStudentById = async (req, res, next) => {
       [student.id]
     );
 
-    // Fetch linked user account if any
     let linkedUser = null;
     try {
       const [users] = await pool.query(
@@ -221,7 +217,7 @@ export const getStudentById = async (req, res, next) => {
         };
       }
     } catch (_uErr) {
-      // Non-fatal if users table has no matching row
+      // Non-fatal
     }
 
     res.json({
@@ -298,7 +294,6 @@ export const createStudent = async (req, res, next) => {
 
     await conn.beginTransaction();
 
-    // Generate admission_no if not supplied
     let finalAdmissionNo = admission_no ? admission_no.trim() : null;
     if (!finalAdmissionNo) {
       finalAdmissionNo = await getNextSequenceNumber(
@@ -309,7 +304,6 @@ export const createStudent = async (req, res, next) => {
       );
     }
 
-    // Check unique admission_no
     const [existing] = await conn.query('SELECT id FROM students WHERE admission_no = ?', [
       finalAdmissionNo,
     ]);
@@ -321,7 +315,6 @@ export const createStudent = async (req, res, next) => {
       });
     }
 
-    // Insert into students
     const [studentResult] = await conn.query(
       `INSERT INTO students
        (admission_no, student_name, gender, dob, blood_group, aadhaar_no, religion,
@@ -374,7 +367,6 @@ export const createStudent = async (req, res, next) => {
 
     const studentId = studentResult.insertId;
 
-    // Insert into student_enrollments
     const [enrollResult] = await conn.query(
       `INSERT INTO student_enrollments
        (student_id, branch_id, academic_year_id, class_id, section_id, roll_no, admission_category, academic_group_id, enrollment_status)
@@ -391,7 +383,6 @@ export const createStudent = async (req, res, next) => {
       ]
     );
 
-    // Also populate admissions table for compatibility
     try {
       await conn.query(
         `INSERT INTO admissions
@@ -419,17 +410,15 @@ export const createStudent = async (req, res, next) => {
         ]
       );
     } catch (_admErr) {
-      // Non-fatal if admissions has duplicate or constraint
+      // Non-fatal
     }
 
-    // Auto-create student portal credentials in users table:
-    // Username = admission_no, Password = DOB in DDMMYYYY format (stored as bcrypt hash)
     let studentPassword = null;
     if (dob) {
       const dobStr = typeof dob === 'string' ? dob.split('T')[0] : new Date(dob).toISOString().split('T')[0];
       const parts = dobStr.split('-');
       if (parts.length === 3) {
-        studentPassword = `${parts[2]}${parts[1]}${parts[0]}`; // DDMMYYYY
+        studentPassword = `${parts[2]}${parts[1]}${parts[0]}`;
       }
     } else if (finalAdmissionNo) {
       studentPassword = finalAdmissionNo.replace(/[^a-zA-Z0-9]/g, '');
@@ -516,7 +505,6 @@ export const updateStudent = async (req, res, next) => {
       previous_result,
       previous_reason_for_leaving,
       status,
-      // Enrollment updates
       roll_no,
       section_id,
       class_id,
@@ -614,7 +602,6 @@ export const updateStudent = async (req, res, next) => {
       ]
     );
 
-    // Update current enrollment if enrollment fields are passed
     if (
       roll_no !== undefined ||
       section_id !== undefined ||
@@ -677,7 +664,6 @@ export const bulkUpdateStudents = async (req, res, next) => {
       const studentId = item.id || item.student_id;
       if (!studentId) continue;
 
-      // Update student fields
       await conn.query(
         `UPDATE students SET
           student_name = COALESCE(?, student_name),
@@ -757,7 +743,6 @@ export const bulkUpdateStudents = async (req, res, next) => {
         ]
       );
 
-      // Update enrollment fields
       if (
         item.roll_no !== undefined ||
         item.section_id !== undefined ||
@@ -799,11 +784,7 @@ export const bulkUpdateStudents = async (req, res, next) => {
 export const importStudentsCSV = async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
-    const {
-      branch_id,
-      academic_year_id,
-      students: rawStudents,
-    } = req.body;
+    const { branch_id, academic_year_id, students: rawStudents } = req.body;
 
     const list = Array.isArray(rawStudents) ? rawStudents : req.body;
     if (!Array.isArray(list) || list.length === 0) {
@@ -819,9 +800,17 @@ export const importStudentsCSV = async (req, res, next) => {
     let importedCount = 0;
     const errors = [];
 
-    // Pre-cache classes and sections for lookup
-    const [classes] = await conn.query('SELECT id, name, code FROM classes');
-    const [sections] = await conn.query('SELECT id, branch_id, class_id, name FROM branch_class_sections');
+
+    const [classes] = await conn.query(
+      'SELECT id, name, code, branch_id FROM classes WHERE branch_id = ? OR branch_id IS NULL',
+      [Number(defaultBranchId)]
+    );
+
+    const [sections] = await conn.query(
+      'SELECT id, branch_id, class_id, name FROM branch_class_sections WHERE branch_id = ?',
+      [Number(defaultBranchId)]
+    );
+
 
     for (let index = 0; index < list.length; index++) {
       const row = list[index];
@@ -838,16 +827,32 @@ export const importStudentsCSV = async (req, res, next) => {
         continue;
       }
 
-      // Resolve class_id
+      // ---------- CLASS RESOLUTION (by id, name, OR code) ----------
       let resolvedClassId = row.class_id ? Number(row.class_id) : null;
-      if (!resolvedClassId && row.class_name) {
-        const found = classes.find(
-          (c) => c.name.toLowerCase() === String(row.class_name).trim().toLowerCase()
-        );
+      if (
+        !resolvedClassId &&
+        (row.class_name || row.class_code)
+      ) {
+        const nameKey = row.class_name
+          ? String(row.class_name).trim().toLowerCase()
+          : null;
+        const codeKey = row.class_code
+          ? String(row.class_code).trim().toLowerCase()
+          : null;
+
+        const found = classes.find((c) => {
+          const cName = c.name ? String(c.name).trim().toLowerCase() : '';
+          const cCode = c.code ? String(c.code).trim().toLowerCase() : '';
+          return (
+            (nameKey && cName === nameKey) ||
+            (codeKey && cCode === codeKey)
+          );
+        });
+
         if (found) resolvedClassId = found.id;
       }
 
-      // Resolve section_id
+      // ---------- SECTION RESOLUTION (by id or name) ----------
       let resolvedSectionId = row.section_id ? Number(row.section_id) : null;
       if (!resolvedSectionId && (row.section_name || row.section)) {
         const secName = String(row.section_name || row.section).trim().toLowerCase();
@@ -855,7 +860,8 @@ export const importStudentsCSV = async (req, res, next) => {
           (s) =>
             s.branch_id === targetBranchId &&
             (!resolvedClassId || s.class_id === resolvedClassId) &&
-            s.name.toLowerCase() === secName
+            s.name &&
+            String(s.name).trim().toLowerCase() === secName
         );
         if (foundSec) resolvedSectionId = foundSec.id;
       }
@@ -864,19 +870,22 @@ export const importStudentsCSV = async (req, res, next) => {
         errors.push({
           index,
           row,
-          error: `Could not resolve Class (${row.class_name || row.class_id}) or Section (${row.section_name || row.section_id})`,
+          error: `Could not resolve Class (${row.class_code || row.class_name || row.class_id || 'N/A'
+            }) or Section (${row.section_name || row.section || row.section_id || 'N/A'})`,
         });
         continue;
       }
 
-      // Generate admission_no if needed
+      // ---------- ADMISSION NO ----------
       let admNo = row.admission_no ? String(row.admission_no).trim() : null;
       if (!admNo) {
         admNo = await getNextSequenceNumber(targetBranchId, targetYearId, 'admission', conn);
       }
 
-      // Check unique
-      const [existing] = await conn.query('SELECT id FROM students WHERE admission_no = ?', [admNo]);
+      const [existing] = await conn.query(
+        'SELECT id FROM students WHERE admission_no = ?',
+        [admNo]
+      );
       let studentId;
 
       if (existing.length > 0) {
@@ -892,7 +901,11 @@ export const importStudentsCSV = async (req, res, next) => {
           [
             admNo,
             row.student_name.trim(),
-            row.gender.toLowerCase() === 'female' ? 'female' : row.gender.toLowerCase() === 'male' ? 'male' : 'other',
+            row.gender.toLowerCase() === 'female'
+              ? 'female'
+              : row.gender.toLowerCase() === 'male'
+                ? 'male'
+                : 'other',
             row.dob || '2015-01-01',
             row.blood_group || null,
             row.aadhaar_no || null,
@@ -901,22 +914,22 @@ export const importStudentsCSV = async (req, res, next) => {
             row.nationality || 'Indian',
             row.mother_tongue || null,
             row.father_name || row.parent_name || null,
-            row.father_phone || row.phone || null,
+            row.father_phone || row.phone || row.primary_phone || null,
             row.father_email || row.email || null,
             row.mother_name || null,
             row.mother_phone || null,
-            row.street_address || row.address || null,
+            row.street_address || row.address_street || row.address || null,
             row.city || null,
             row.state || null,
             row.pincode || null,
-            row.emergency_contact_name || row.father_name || null,
-            row.emergency_contact_phone || row.father_phone || null,
+            row.emergency_contact_name || row.father_name || row.parent_name || null,
+            row.emergency_contact_phone || row.father_phone || row.primary_phone || null,
           ]
         );
         studentId = insRes.insertId;
       }
 
-      // Create enrollment if not already enrolled for this year
+      // ---------- ENROLLMENT ----------
       const [existingEnr] = await conn.query(
         'SELECT id FROM student_enrollments WHERE student_id = ? AND academic_year_id = ?',
         [studentId, targetYearId]
@@ -966,7 +979,10 @@ export const deleteStudent = async (req, res, next) => {
       return res.status(404).json({ message: 'Student not found' });
     }
 
-    await pool.query("UPDATE students SET status = 'inactive', updated_at = NOW() WHERE id = ?", [id]);
+    await pool.query(
+      "UPDATE students SET status = 'inactive', updated_at = NOW() WHERE id = ?",
+      [id]
+    );
     await pool.query(
       "UPDATE student_enrollments SET enrollment_status = 'inactive', updated_at = NOW() WHERE student_id = ? AND enrollment_status = 'current'",
       [id]
@@ -977,4 +993,3 @@ export const deleteStudent = async (req, res, next) => {
     next(error);
   }
 };
-

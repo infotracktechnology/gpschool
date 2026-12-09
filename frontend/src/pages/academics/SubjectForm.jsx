@@ -173,6 +173,8 @@ export const SubjectForm = () => {
   const [streams, setStreams] = useState([]);
   const [loadingLookups, setLoadingLookups] = useState(true);
   const [loadingSubject, setLoadingSubject] = useState(isEdit);
+  const [subjectBranchId, setSubjectBranchId] = useState('');
+  const [fallbackClass, setFallbackClass] = useState(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -235,37 +237,6 @@ export const SubjectForm = () => {
     fetchMetadata();
   }, [isEdit]);
 
-  // Load classes filtered by selected branch
-  useEffect(() => {
-    const fetchClasses = async () => {
-      try {
-        const classesUrl =
-          selectedBranch && selectedBranch.id !== 'all'
-            ? `/academics/classes?branch_id=${selectedBranch.id}`
-            : '/academics/classes';
-        const classesRes = await api.get(classesUrl).catch(() => ({ classes: [] }));
-        const classList = classesRes.classes || classesRes.data || [];
-        setClasses(classList);
-
-        if (!isEdit) {
-          setFormData((prev) => {
-            if (prev.class_id && classList.some((c) => String(c.id) === String(prev.class_id))) {
-              return prev;
-            }
-            return {
-              ...prev,
-              class_id: classList.length > 0 ? String(classList[0].id) : '',
-            };
-          });
-        }
-      } catch (err) {
-        console.error('Failed to load classes in SubjectForm:', err);
-      }
-    };
-
-    fetchClasses();
-  }, [selectedBranch, isEdit]);
-
   // Load existing subject if in edit mode
   useEffect(() => {
     if (!isEdit) {
@@ -281,6 +252,12 @@ export const SubjectForm = () => {
         const res = await api.get(`/academics/subjects/${id}`);
         const s = res.subject || res.data || res;
         if (s && isMounted) {
+          setSubjectBranchId(s.branch_id != null ? String(s.branch_id) : '');
+          setFallbackClass(
+            s.class_id != null
+              ? { id: String(s.class_id), name: s.class_name || `Class ${s.class_id}` }
+              : null
+          );
           setFormData({
             board_id: s.board_id != null ? String(s.board_id) : '',
             class_id: s.class_id != null ? String(s.class_id) : '',
@@ -324,6 +301,44 @@ export const SubjectForm = () => {
       isMounted = false;
     };
   }, [id, isEdit]);
+
+  // Load classes (Create mode: filtered by selectedBranch; Edit mode: filtered by subject's branch or all classes)
+  useEffect(() => {
+    if (isEdit && loadingSubject) return;
+
+    const fetchClasses = async () => {
+      try {
+        let classesUrl = '/academics/classes';
+        if (isEdit) {
+          if (subjectBranchId) {
+            classesUrl = `/academics/classes?branch_id=${subjectBranchId}`;
+          }
+        } else if (selectedBranch && selectedBranch.id !== 'all') {
+          classesUrl = `/academics/classes?branch_id=${selectedBranch.id}`;
+        }
+
+        const classesRes = await api.get(classesUrl).catch(() => ({ classes: [] }));
+        const classList = classesRes.classes || classesRes.data || [];
+        setClasses(classList);
+
+        if (!isEdit) {
+          setFormData((prev) => {
+            if (prev.class_id && classList.some((c) => String(c.id) === String(prev.class_id))) {
+              return prev;
+            }
+            return {
+              ...prev,
+              class_id: classList.length > 0 ? String(classList[0].id) : '',
+            };
+          });
+        }
+      } catch (err) {
+        console.error('Failed to load classes in SubjectForm:', err);
+      }
+    };
+
+    fetchClasses();
+  }, [selectedBranch, isEdit, loadingSubject, subjectBranchId]);
 
   // Apply Quick Preset Button
   const handleApplyPreset = (preset) => {
@@ -528,13 +543,13 @@ export const SubjectForm = () => {
               </label>
               <select
                 required
-                value={formData.board_id}
+                value={String(formData.board_id || '')}
                 onChange={(e) => setFormData({ ...formData, board_id: e.target.value })}
                 className="w-full px-3.5 py-2 text-sm rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
               >
                 <option value="">Select Board</option>
                 {boards.map((b) => (
-                  <option key={b.id} value={b.id}>
+                  <option key={b.id} value={String(b.id)}>
                     {b.name} ({b.code})
                   </option>
                 ))}
@@ -548,13 +563,17 @@ export const SubjectForm = () => {
               </label>
               <select
                 required
-                value={formData.class_id}
+                value={String(formData.class_id || '')}
                 onChange={(e) => setFormData({ ...formData, class_id: e.target.value })}
                 className="w-full px-3.5 py-2 text-sm rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
               >
                 <option value="">Select Class</option>
+                {fallbackClass &&
+                  !classes.some((c) => String(c.id) === String(fallbackClass.id)) && (
+                    <option value={String(fallbackClass.id)}>{fallbackClass.name}</option>
+                  )}
                 {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <option key={c.id} value={String(c.id)}>
                     {c.name} {c.branch_name ? `(${c.branch_name})` : ''}
                   </option>
                 ))}
@@ -567,13 +586,13 @@ export const SubjectForm = () => {
                 Stream / Group (Optional)
               </label>
               <select
-                value={formData.stream_id}
+                value={String(formData.stream_id || '')}
                 onChange={(e) => setFormData({ ...formData, stream_id: e.target.value })}
                 className="w-full px-3.5 py-2 text-sm rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
               >
                 <option value="">None / Common to all</option>
                 {streams.map((st) => (
-                  <option key={st.id} value={st.id}>
+                  <option key={st.id} value={String(st.id)}>
                     {st.name} ({st.code})
                   </option>
                 ))}
@@ -606,10 +625,11 @@ export const SubjectForm = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Subject Code 
+                Subject Code <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
+                required
                 placeholder="e.g. MATH, ENG-01, SCI-10"
                 value={formData.code}
                 onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}

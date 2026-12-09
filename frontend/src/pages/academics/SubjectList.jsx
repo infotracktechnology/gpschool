@@ -11,59 +11,95 @@ import {
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { Badge } from '../../components/common/Badge';
+import { useAuth } from '../../context/AuthContext';
 
 export const SubjectList = () => {
+  const { selectedBranch, branches = [] } = useAuth();
+
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Lookups for filters
-  const [boards, setBoards] = useState([]);
+  // Lookups for filters (Branch -> Class)
+  const [localBranches, setLocalBranches] = useState([]);
   const [classes, setClasses] = useState([]);
-  const [streams, setStreams] = useState([]);
 
   // Filter state
-  const [selectedBoardId, setSelectedBoardId] = useState('');
+  const [selectedBranchId, setSelectedBranchId] = useState(
+    selectedBranch && selectedBranch.id !== 'all' ? String(selectedBranch.id) : ''
+  );
   const [selectedClassId, setSelectedClassId] = useState('');
-  const [selectedStreamId, setSelectedStreamId] = useState('');
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState(null);
 
-  // Load lookup metadata
+  // Load branches from AuthContext or fallback API
   useEffect(() => {
-    const fetchMetadata = async () => {
+    if (branches && branches.length > 0) {
+      setLocalBranches(branches);
+    } else {
+      api
+        .get('/branches')
+        .then((res) => setLocalBranches(res.branches || res.data || []))
+        .catch((err) => console.error('Failed to load branches:', err));
+    }
+  }, [branches]);
+
+  const activeBranches = branches && branches.length > 0 ? branches : localBranches;
+
+  // Sync with global selectedBranch if changed
+  useEffect(() => {
+    if (selectedBranch && selectedBranch.id !== 'all') {
+      setSelectedBranchId(String(selectedBranch.id));
+    } else {
+      setSelectedBranchId('');
+    }
+  }, [selectedBranch]);
+
+  // Load classes filtered by selected Branch (Branch -> Class)
+  useEffect(() => {
+    const fetchClasses = async () => {
       try {
-        const [boardsRes, classesRes, streamsRes] = await Promise.all([
-          api.get('/settings/boards').catch(() => ({ boards: [] })),
-          api.get('/academics/classes').catch(() => ({ classes: [] })),
-          api.get('/academics/streams').catch(() => ({ streams: [] })),
-        ]);
-        setBoards(boardsRes.boards || boardsRes.data || []);
-        setClasses(classesRes.classes || classesRes.data || []);
-        setStreams(streamsRes.streams || streamsRes.data || []);
+        const classesUrl =
+          selectedBranchId && selectedBranchId !== 'all'
+            ? `/academics/classes?branch_id=${selectedBranchId}`
+            : '/academics/classes';
+        const classesRes = await api.get(classesUrl).catch(() => ({ classes: [] }));
+        const classList = classesRes.classes || classesRes.data || [];
+        setClasses(classList);
+
+        // Reset selectedClassId if it doesn't belong to the newly selected branch
+        setSelectedClassId((prev) =>
+          prev && classList.some((c) => String(c.id) === String(prev)) ? prev : ''
+        );
       } catch (err) {
-        console.error('Failed to load filter lookups:', err);
+        console.error('Failed to load classes:', err);
       }
     };
-    fetchMetadata();
-  }, []);
 
-  // Fetch subjects filtered by dropdown filters
+    fetchClasses();
+  }, [selectedBranchId]);
+
+  // Fetch subjects filtered by Branch & Class
   const fetchSubjects = useCallback(async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (selectedBoardId) params.append('board_id', selectedBoardId);
-      if (selectedClassId) params.append('class_id', selectedClassId);
-      if (selectedStreamId) params.append('stream_id', selectedStreamId);
+      if (selectedBranchId && selectedBranchId !== 'all') {
+        params.append('branch_id', selectedBranchId);
+      }
+      if (selectedClassId) {
+        params.append('class_id', selectedClassId);
+      }
 
-      const data = await api.get(`/academics/subjects?${params.toString()}`);
+      const queryStr = params.toString();
+      const url = queryStr ? `/academics/subjects?${queryStr}` : '/academics/subjects';
+      const data = await api.get(url);
       setSubjects(data.subjects || data.data || []);
     } catch (err) {
       console.error('Failed to fetch subjects:', err);
     } finally {
       setLoading(false);
     }
-  }, [selectedBoardId, selectedClassId, selectedStreamId]);
+  }, [selectedBranchId, selectedClassId]);
 
   useEffect(() => {
     fetchSubjects();
@@ -128,23 +164,26 @@ export const SubjectList = () => {
         </div>
       )}
 
-      {/* Filter Toolbar */}
-      <div className="bg-surface p-4 rounded-2xl border border-border shadow-sm space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Board Filter */}
+      {/* Filter Toolbar (Branch -> Class + Search) */}
+      <div className="bg-surface p-4 rounded-2xl border border-border shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Branch Filter */}
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
-              Education Board
+              Branch
             </label>
             <select
-              value={selectedBoardId}
-              onChange={(e) => setSelectedBoardId(e.target.value)}
+              value={selectedBranchId}
+              onChange={(e) => {
+                setSelectedBranchId(e.target.value);
+                setSelectedClassId('');
+              }}
               className="w-full px-3 py-1.5 text-xs rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
             >
-              <option value="">All Boards</option>
-              {boards.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} ({b.code})
+              <option value="">All Branches</option>
+              {activeBranches.map((br) => (
+                <option key={br.id} value={br.id}>
+                  {br.name}
                 </option>
               ))}
             </select>
@@ -163,26 +202,7 @@ export const SubjectList = () => {
               <option value="">All Classes</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Stream Filter */}
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
-              Stream / Group
-            </label>
-            <select
-              value={selectedStreamId}
-              onChange={(e) => setSelectedStreamId(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
-            >
-              <option value="">All Streams</option>
-              {streams.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.name} ({st.code})
+                  {c.name} {!selectedBranchId && c.branch_name ? `(${c.branch_name})` : ''}
                 </option>
               ))}
             </select>

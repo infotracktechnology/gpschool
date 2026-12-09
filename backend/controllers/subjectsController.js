@@ -2,12 +2,13 @@ import { query } from '../config/database.js';
 
 export const getSubjects = async (req, res, next) => {
   try {
-    const { board_id, class_id, stream_id, status, category, requirement } = req.query;
+    const { board_id, branch_id, class_id, stream_id, status, category, requirement } = req.query;
 
     let sql = `
       SELECT sub.*,
              bd.name AS board_name, bd.code AS board_code,
-             c.name AS class_name, c.code AS class_code, c.stage AS class_stage, c.display_order AS class_display_order,
+             c.name AS class_name, c.code AS class_code, c.stage AS class_stage,
+             c.display_order AS class_display_order, c.branch_id AS branch_id,
              s.name AS stream_name, s.code AS stream_code
       FROM subjects sub
       JOIN boards bd ON sub.board_id = bd.id
@@ -16,6 +17,11 @@ export const getSubjects = async (req, res, next) => {
       WHERE 1=1
     `;
     const params = [];
+
+    if (branch_id) {
+      sql += ' AND c.branch_id = ?';
+      params.push(branch_id);
+    }
 
     if (board_id) {
       sql += ' AND sub.board_id = ?';
@@ -66,7 +72,7 @@ export const getSubjectById = async (req, res, next) => {
     const subjects = await query(
       `SELECT sub.*,
               bd.name AS board_name, bd.code AS board_code,
-              c.name AS class_name, c.code AS class_code, c.stage AS class_stage,
+              c.name AS class_name, c.code AS class_code, c.stage AS class_stage, c.branch_id AS branch_id,
               s.name AS stream_name, s.code AS stream_code
        FROM subjects sub
        JOIN boards bd ON sub.board_id = bd.id

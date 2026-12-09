@@ -50,7 +50,6 @@ export const StudentList = () => {
     setSelectedSectionId,
   } = useAuth();
 
-  
   const selectedBranchId =
     selectedBranch && selectedBranch.id !== 'all' ? String(selectedBranch.id) : '';
   const selectedAcademicYearId = selectedAcademicYear
@@ -119,7 +118,6 @@ export const StudentList = () => {
       setStudents(list);
     } catch (err) {
       console.error('Failed to fetch students:', err);
-      // Fallback: If backend is freshly migrating or returns 404, default to empty list
       setStudents([]);
       setMessage({ type: 'error', text: err.message || 'Failed to load student directory' });
     } finally {
@@ -182,7 +180,6 @@ export const StudentList = () => {
   // CSV Template Generator
   const downloadCsvTemplate = () => {
     const headers = [
-      'admission_no',
       'student_name',
       'gender',
       'dob',
@@ -196,7 +193,6 @@ export const StudentList = () => {
     ];
     const sampleRows = [
       [
-        'ADM2024-001',
         'Aarav Sharma',
         'male',
         '2012-05-14',
@@ -209,7 +205,6 @@ export const StudentList = () => {
         'Bengaluru',
       ],
       [
-        'ADM2024-002',
         'Diya Patel',
         'female',
         '2012-08-22',
@@ -270,13 +265,9 @@ export const StudentList = () => {
 
         // Pre-validate row
         const errors = [];
-        if (!row.admission_no) errors.push('Missing Admission No');
         if (!row.student_name) errors.push('Missing Student Name');
         if (!row.gender || !['male', 'female', 'other'].includes(row.gender.toLowerCase())) {
           errors.push('Gender must be male, female, or other');
-        }
-        if (row.dob && !/^\d{4}-\d{2}-\d{2}$/.test(row.dob)) {
-          errors.push('DOB must be in YYYY-MM-DD format');
         }
         if (!row.primary_phone) {
           errors.push('Missing Primary Phone');
@@ -312,17 +303,30 @@ export const StudentList = () => {
         students: validRows,
       };
       const res = await api.post('/students/import-csv', payload);
+
+      const backendErrors = res.errors || [];
+      const imported = res.imported_count ?? res.importedCount ?? validRows.length - backendErrors.length;
+      const failed = res.failed_count ?? backendErrors.length;
+
       setImportSummary({
-        success: true,
-        count: res.importedCount || validRows.length,
+        success: failed === 0,
+        count: imported,
         skipped: parsedRows.length - validRows.length,
+        failed,
+        errors: backendErrors,
+        message: res.message,
       });
-      fetchStudents();
+
+      if (imported > 0) fetchStudents();
     } catch (err) {
       console.error('Import error:', err);
       setImportSummary({
         success: false,
-        error: err.message || 'Failed to import CSV batch',
+        count: 0,
+        skipped: 0,
+        failed: 0,
+        errors: [],
+        message: err.message || 'Failed to import CSV batch',
       });
     } finally {
       setImporting(false);
@@ -337,11 +341,10 @@ export const StudentList = () => {
       {/* Toast Notification */}
       {message && (
         <div
-          className={`flex items-center justify-between p-4 rounded-xl border animate-fade-in ${
-            message.type === 'success'
+          className={`flex items-center justify-between p-4 rounded-xl border animate-fade-in ${message.type === 'success'
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
               : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
+            }`}
         >
           <div className="flex items-center gap-3">
             {message.type === 'success' ? (
@@ -516,7 +519,6 @@ export const StudentList = () => {
 
       {/* Roster Table Card */}
       <div className="bg-white rounded-2xl border border-border shadow-xs overflow-hidden">
-        {/* Table Header Stats */}
         <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-slate-50/50">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-slate-900">Enrolled Students</span>
@@ -535,7 +537,6 @@ export const StudentList = () => {
           </button>
         </div>
 
-        {/* Table Content */}
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -543,7 +544,7 @@ export const StudentList = () => {
                 <th className="py-3.5 px-4">Adm No</th>
                 <th className="py-3.5 px-4">Student Name</th>
                 <th className="py-3.5 px-3">Roll No</th>
-                <th className="py-3.5 px-4">Class & Section</th>
+                <th className="py-3.5 px-4">Class &amp; Section</th>
                 <th className="py-3.5 px-3">Gender</th>
                 <th className="py-3.5 px-4">Parent Details</th>
                 <th className="py-3.5 px-3">Status</th>
@@ -578,22 +579,20 @@ export const StudentList = () => {
                     student.status === 'active'
                       ? 'active'
                       : student.status === 'transferred'
-                      ? 'upcoming'
-                      : student.status === 'inactive'
-                      ? 'inactive'
-                      : 'default';
+                        ? 'upcoming'
+                        : student.status === 'inactive'
+                          ? 'inactive'
+                          : 'default';
 
                   return (
                     <tr
                       key={student.id}
                       className="hover:bg-slate-50/80 transition-colors group"
                     >
-                      {/* Admission No */}
                       <td className="py-3.5 px-4 font-mono font-medium text-slate-900">
                         {student.admission_no}
                       </td>
 
-                      {/* Student Name + Avatar */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs shrink-0">
@@ -615,12 +614,10 @@ export const StudentList = () => {
                         </div>
                       </td>
 
-                      {/* Roll No */}
                       <td className="py-3.5 px-3 font-semibold text-slate-600">
                         {student.roll_no || '—'}
                       </td>
 
-                      {/* Class & Section */}
                       <td className="py-3.5 px-4">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-medium">
                           {student.class_name || student.class_code || 'Unassigned'}
@@ -628,12 +625,10 @@ export const StudentList = () => {
                         </span>
                       </td>
 
-                      {/* Gender */}
                       <td className="py-3.5 px-3 capitalize">
                         {student.gender || '—'}
                       </td>
 
-                      {/* Parent Name & Phone */}
                       <td className="py-3.5 px-4">
                         <div className="space-y-0.5">
                           <div className="font-medium text-slate-800">
@@ -646,14 +641,12 @@ export const StudentList = () => {
                         </div>
                       </td>
 
-                      {/* Status */}
                       <td className="py-3.5 px-3">
                         <Badge variant={statusVariant}>
                           {student.status || 'Active'}
                         </Badge>
                       </td>
 
-                      {/* Actions */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
@@ -731,7 +724,7 @@ export const StudentList = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Conduct & Character</label>
+                <label className="block font-semibold text-slate-700 mb-1">Conduct &amp; Character</label>
                 <select
                   value={tcFormData.conduct}
                   onChange={(e) => setTcFormData({ ...tcFormData, conduct: e.target.value })}
@@ -853,7 +846,7 @@ export const StudentList = () => {
             <div>
               <p className="font-semibold text-slate-900">Need the CSV Template?</p>
               <p className="text-slate-500 text-[11px]">
-                Download our formatted template with all required student & enrollment headers.
+                Download our formatted template with all required student &amp; enrollment headers.
               </p>
             </div>
             <button
@@ -884,7 +877,7 @@ export const StudentList = () => {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-800">
-                  Data Preview & Verification ({parsedRows.length} Total Rows)
+                  Data Preview &amp; Verification ({parsedRows.length} Total Rows)
                 </span>
                 <div className="flex items-center gap-2 text-[11px]">
                   <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-medium">
@@ -955,24 +948,53 @@ export const StudentList = () => {
           {/* Import Summary Feedback */}
           {importSummary && (
             <div
-              className={`p-3 rounded-xl border ${
-                importSummary.success
+              className={`p-3 rounded-xl border space-y-2 ${importSummary.success
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : 'bg-rose-50 text-rose-800 border-rose-200'
-              }`}
+                }`}
             >
-              {importSummary.success ? (
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>
-                    Successfully imported <strong>{importSummary.count}</strong> students! (
-                    {importSummary.skipped} invalid rows skipped).
-                  </span>
+              <div className="flex items-start gap-2">
+                {importSummary.success ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                )}
+                <div className="space-y-1">
+                  {importSummary.message && (
+                    <p className="font-medium">{importSummary.message}</p>
+                  )}
+                  <p className="text-[11px]">
+                    Imported: <strong>{importSummary.count}</strong>
+                    {importSummary.failed > 0 && (
+                      <>
+                        {' · '}Failed: <strong>{importSummary.failed}</strong>
+                      </>
+                    )}
+                    {importSummary.skipped > 0 && (
+                      <>
+                        {' · '}Skipped (invalid locally): <strong>{importSummary.skipped}</strong>
+                      </>
+                    )}
+                  </p>
                 </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600" />
-                  <span>{importSummary.error}</span>
+              </div>
+
+              {importSummary.errors?.length > 0 && (
+                <div className="max-h-32 overflow-y-auto border border-rose-200 rounded-lg bg-white/60">
+                  <ul className="divide-y divide-rose-100 text-[11px]">
+                    {importSummary.errors.slice(0, 20).map((e, i) => (
+                      <li key={i} className="px-2 py-1.5 text-rose-800">
+                        <span className="font-mono text-rose-500">Row {e.index + 2}:</span>{' '}
+                        {e.error}
+                        {e.row?.student_name ? ` — ${e.row.student_name}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                  {importSummary.errors.length > 20 && (
+                    <p className="px-2 py-1 text-[10px] text-rose-500 italic">
+                      +{importSummary.errors.length - 20} more errors…
+                    </p>
+                  )}
                 </div>
               )}
             </div>
