@@ -425,6 +425,7 @@ export const SubjectForm = () => {
       } else {
         await api.post('/academics/subjects', payload);
         navigate('/academics/subjects/create');
+        setMessage({type: 'success', text: 'Subject created successfully!'})
       }
     } catch (err) {
       setMessage({ type: 'error', text: err.message || 'Failed to save subject' });
@@ -536,7 +537,7 @@ export const SubjectForm = () => {
             1. Core Hierarchy
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Board */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">

@@ -37,6 +37,7 @@ import { StudentList } from './pages/students/StudentList';
 import { StudentProfile } from './pages/students/StudentProfile';
 import { StudentBulkEdit } from './pages/students/StudentBulkEdit';
 import { SectionChange } from './pages/students/SectionChange';
+import { SectionChangeLog } from './pages/students/SectionChangeLog';
 import { StudentPromotion } from './pages/students/StudentPromotion';
 import { AcademicGroups } from './pages/students/AcademicGroups';
 import { SubjectMapping } from './pages/students/SubjectMapping';
@@ -266,6 +267,7 @@ export default function App() {
             <Route path="students/:id/edit" element={<StudentProfile />} />
             <Route path="students/bulk-edit" element={<StudentBulkEdit />} />
             <Route path="students/section-change" element={<SectionChange />} />
+            <Route path="students/section-change-log" element={<SectionChangeLog />} />
             <Route path="students/promotion" element={<StudentPromotion />} />
             <Route path="students/academic-groups" element={<AcademicGroups />} />
             <Route path="students/subject-mapping" element={<SubjectMapping />} />

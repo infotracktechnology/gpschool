@@ -248,7 +248,7 @@ export const TakeAttendance = () => {
 
       try {
         const timingRes = await api.get(
-          `/attendance/session-detect?branch_id=${selectedBranchId}&academic_year_id=${selectedYearId}`
+          `/attendance/session-detect?branch_id=${selectedBranchId}&academic_year_id=${selectedYearId}&class_id=${selectedClassId}`
         );
         detectedTiming = timingRes?.timing || null;
         targetSession = timingRes?.suggested_session || 'session1';

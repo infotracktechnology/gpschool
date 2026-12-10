@@ -123,6 +123,11 @@ export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
       icon: ArrowRightLeft,
     },
     {
+      label: 'Section Change Log',
+      path: '/students/section-change-log',
+      icon: History,
+    },
+    {
       label: 'Student Promotion',
       path: '/students/promotion',
       icon: TrendingUp,

@@ -26,6 +26,9 @@ import {
   HelpCircle,
   ArrowRight,
   ExternalLink,
+  ChevronDown,
+  ChevronRight,
+  ListChecks,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
@@ -87,6 +90,10 @@ export const StudentList = () => {
   const [validationResults, setValidationResults] = useState([]);
   const [importing, setImporting] = useState(false);
   const [importSummary, setImportSummary] = useState(null);
+
+  // Branch-wise class/section reference for CSV import
+  const [importRefData, setImportRefData] = useState({ classes: [], sections: [] });
+  const [showClassRef, setShowClassRef] = useState(false);
 
   // Fetch Students Roster
   const fetchStudents = useCallback(async () => {
@@ -176,6 +183,76 @@ export const StudentList = () => {
       setSubmittingTc(false);
     }
   };
+
+  // Load branch-wise classes & sections reference when import modal opens
+  useEffect(() => {
+    if (!isImportModalOpen || !selectedBranchId) return;
+    const fetchImportRef = async () => {
+      try {
+        const [clsRes, secRes] = await Promise.all([
+          api.get(`/academics/classes?branch_id=${selectedBranchId}`),
+          api.get(`/academics/sections?branch_id=${selectedBranchId}`),
+        ]);
+        setImportRefData({
+          classes: clsRes.classes || clsRes.data || [],
+          sections: secRes.sections || secRes.data || [],
+        });
+      } catch (err) {
+        console.error('Failed to load import reference data:', err);
+        setImportRefData({ classes: [], sections: [] });
+      }
+    };
+    fetchImportRef();
+  }, [isImportModalOpen, selectedBranchId]);
+
+  // Resolve a CSV row's class the same way the backend does (id, code, or name)
+  const findImportClass = (row) => {
+    if (row.class_id) {
+      const id = Number(row.class_id);
+      return importRefData.classes.find((c) => Number(c.id) === id) || { id };
+    }
+    const codeKey = row.class_code ? String(row.class_code).trim().toLowerCase() : null;
+    const nameKey = row.class_name ? String(row.class_name).trim().toLowerCase() : null;
+    if (!codeKey && !nameKey) return null;
+    return (
+      importRefData.classes.find((c) => {
+        const cCode = c.code ? String(c.code).trim().toLowerCase() : '';
+        const cName = c.name ? String(c.name).trim().toLowerCase() : '';
+        return (codeKey && cCode === codeKey) || (nameKey && cName === nameKey);
+      }) || null
+    );
+  };
+
+  // Resolve a CSV row's section by id or name within the resolved class
+  const findImportSection = (row, classId) => {
+    if (row.section_id) {
+      const id = Number(row.section_id);
+      return importRefData.sections.find((s) => Number(s.id) === id) || { id };
+    }
+    const secKey = String(row.section_name || row.section || '').trim().toLowerCase();
+    if (!secKey) return null;
+    return (
+      importRefData.sections.find(
+        (s) =>
+          (!classId || Number(s.class_id) === Number(classId)) &&
+          s.name &&
+          String(s.name).trim().toLowerCase() === secKey
+      ) || null
+    );
+  };
+
+  // Sections grouped under each class for the reference panel
+  const classSectionRef = useMemo(() => {
+    return importRefData.classes.map((c) => ({
+      ...c,
+      sections: importRefData.sections.filter((s) => Number(s.class_id) === Number(c.id)),
+    }));
+  }, [importRefData]);
+
+  const importBranchName = useMemo(() => {
+    const b = branches.find((x) => String(x.id) === String(selectedBranchId));
+    return b?.name || 'selected branch';
+  }, [branches, selectedBranchId]);
 
   // CSV Template Generator
   const downloadCsvTemplate = () => {
@@ -271,6 +348,27 @@ export const StudentList = () => {
         }
         if (!row.primary_phone) {
           errors.push('Missing Primary Phone');
+        }
+
+        // Class & Section must resolve against this branch (mirrors backend rules)
+        if (importRefData.classes.length > 0) {
+          const cls = findImportClass(row);
+          if (!cls) {
+            errors.push(
+              row.class_id || row.class_code || row.class_name
+                ? `Unknown class "${row.class_code || row.class_name || row.class_id}" for this branch`
+                : 'Missing class_code / class_name'
+            );
+          } else {
+            const sec = findImportSection(row, cls.id);
+            if (!sec) {
+              errors.push(
+                row.section_id || row.section_name || row.section
+                  ? `Section "${row.section_name || row.section || row.section_id}" not found in ${cls.name || cls.code || 'class'}`
+                  : 'Missing section_name'
+              );
+            }
+          }
         }
 
         rows.push(row);
@@ -858,6 +956,45 @@ export const StudentList = () => {
               <span>Download Template (.csv)</span>
             </button>
           </div>
+
+          {/* Branch-wise Valid Class Codes & Sections Reference */}
+          {classSectionRef.length > 0 && (
+            <div className="border border-slate-200 rounded-xl bg-white overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowClassRef((v) => !v)}
+                className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-slate-50 transition-colors"
+              >
+                <span className="flex items-center gap-2 font-semibold text-slate-800">
+                  <ListChecks className="w-4 h-4 text-brand-600" />
+                  Valid Class Codes &amp; Sections — {importBranchName}
+                </span>
+                {showClassRef ? (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              {showClassRef && (
+                <div className="max-h-44 overflow-y-auto border-t border-slate-100 px-3 py-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                  {classSectionRef.map((c) => (
+                    <div key={c.id} className="text-[11px] leading-relaxed">
+                      <span className="font-mono font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
+                        {c.code || c.name}
+                      </span>{' '}
+                      <span className="font-medium text-slate-700">{c.name}</span>
+                      <span className="text-slate-500">
+                        {' → '}
+                        {c.sections.length > 0
+                          ? c.sections.map((s) => s.name).join(', ')
+                          : 'No sections'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Upload Dropzone */}
           <div className="border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center hover:border-brand-500 transition-colors bg-white">

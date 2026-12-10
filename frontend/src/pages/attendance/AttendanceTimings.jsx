@@ -31,6 +31,8 @@ const formatTime12h = (timeStr) => {
 
 const EMPTY_FORM = {
   timing_name: '',
+  scope: 'all', // 'all' | 'specific'
+  class_ids: [],
   session1_start: '',
   session1_end: '',
   session2_enabled: false,
@@ -60,6 +62,9 @@ export const AttendanceTimings = () => {
   // Timings list state
   const [timings, setTimings] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  // Classes for the selected branch (class-level timing overrides)
+  const [classes, setClasses] = useState([]);
 
   // Modal / Form state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -179,6 +184,24 @@ export const AttendanceTimings = () => {
     fetchTimings();
   }, [fetchTimings]);
 
+  // Load classes whenever the selected branch changes
+  useEffect(() => {
+    if (!selectedBranch || selectedBranch === 'all') {
+      setClasses([]);
+      return;
+    }
+    const loadClasses = async () => {
+      try {
+        const res = await api.get(`/academics/classes?branch_id=${selectedBranch}`);
+        setClasses(res.classes || res.data || []);
+      } catch (err) {
+        console.error('Failed to load classes:', err);
+        setClasses([]);
+      }
+    };
+    loadClasses();
+  }, [selectedBranch]);
+
   // Modal open helpers
   const handleOpenAdd = () => {
     setEditingTiming(null);
@@ -193,8 +216,16 @@ export const AttendanceTimings = () => {
   const handleOpenEdit = (timing) => {
     setEditingTiming(timing);
     setFormError(null);
+    const existingClassIds =
+      Array.isArray(timing.class_ids) && timing.class_ids.length > 0
+        ? timing.class_ids.map(Number)
+        : timing.class_id
+          ? [Number(timing.class_id)]
+          : [];
     setFormData({
       timing_name: timing.timing_name || '',
+      scope: existingClassIds.length > 0 ? 'specific' : 'all',
+      class_ids: existingClassIds,
       session1_start: timing.session1_start ? String(timing.session1_start).slice(0, 5) : '',
       session1_end: timing.session1_end ? String(timing.session1_end).slice(0, 5) : '',
       session2_enabled: Boolean(timing.session2_enabled),
@@ -216,6 +247,16 @@ export const AttendanceTimings = () => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const toggleClassId = (classId) => {
+    const cid = Number(classId);
+    setFormData((prev) => ({
+      ...prev,
+      class_ids: prev.class_ids.includes(cid)
+        ? prev.class_ids.filter((id) => id !== cid)
+        : [...prev.class_ids, cid],
+    }));
+  };
+
   // Submit create or update
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -228,6 +269,11 @@ export const AttendanceTimings = () => {
 
     if (!formData.timing_name.trim()) {
       setFormError('Timing name is required.');
+      return;
+    }
+
+    if (formData.scope === 'specific' && formData.class_ids.length === 0) {
+      setFormError('Please select at least one class or choose Branch Default — All Classes.');
       return;
     }
 
@@ -244,9 +290,14 @@ export const AttendanceTimings = () => {
     setSubmitting(true);
     setMessage(null);
 
+    const selectedClassIds =
+      formData.scope === 'specific' ? formData.class_ids.map(Number) : [];
+
     const payload = {
       branch_id: parseInt(selectedBranch, 10),
       academic_year_id: parseInt(selectedYear, 10),
+      class_ids: selectedClassIds,
+      class_id: selectedClassIds.length === 1 ? selectedClassIds[0] : null,
       timing_name: formData.timing_name.trim(),
       session1_start: formData.session1_start,
       session1_end: formData.session1_end,
@@ -465,6 +516,105 @@ export const AttendanceTimings = () => {
             </div>
           )}
 
+          {/* Applies To — Branch default or multi-class override */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Applies To
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setFormField('scope', 'all')}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-all ${
+                  formData.scope === 'all'
+                    ? 'bg-indigo-50 border-indigo-400 text-indigo-700 ring-1 ring-indigo-300'
+                    : 'bg-white border-border text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Branch Default (All Classes)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormField('scope', 'specific')}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold text-left transition-all ${
+                  formData.scope === 'specific'
+                    ? 'bg-brand-50 border-brand-400 text-brand-700 ring-1 ring-brand-300'
+                    : 'bg-white border-border text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Specific Classes ({formData.class_ids.length} selected)
+              </button>
+            </div>
+
+            {formData.scope === 'specific' && (
+              <div className="mt-2.5 p-3 rounded-xl border border-border bg-slate-50/60">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[11px] font-medium text-slate-600">
+                    Select one or more classes ({formData.class_ids.length}/{classes.length})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFormField('class_ids', classes.map((c) => Number(c.id)))}
+                      className="text-[11px] font-semibold text-brand-600 hover:text-brand-700"
+                    >
+                      Select All
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormField('class_ids', [])}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-700"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                {classes.length === 0 ? (
+                  <p className="text-xs text-muted py-2">No classes found for this branch.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
+                    {classes.map((c) => {
+                      const cid = Number(c.id);
+                      const checked = formData.class_ids.includes(cid);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => toggleClassId(cid)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                            checked
+                              ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                              : 'bg-white text-slate-700 border-border hover:border-brand-300 hover:bg-brand-50/40'
+                          }`}
+                        >
+                          <span
+                            className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[10px] border ${
+                              checked
+                                ? 'bg-white text-brand-600 border-white font-bold'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {checked ? '✓' : ''}
+                          </span>
+                          <span>
+                            {c.name}
+                            {c.code ? ` (${c.code})` : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <p className="text-[11px] text-muted mt-1.5">
+              Class-specific timings take precedence over the branch default during attendance.
+            </p>
+          </div>
+
           {/* Timing Name */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -664,8 +814,36 @@ const TimingCard = ({ timing, onEdit, onDelete, onSetActive }) => {
     >
       <div>
         {/* Card Header */}
-        <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-2 bg-slate-50/40">
-          <p className="text-sm font-bold text-heading truncate">{timing.timing_name}</p>
+        <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-2 bg-slate-50/40">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-heading truncate">{timing.timing_name}</p>
+            <div className="flex flex-wrap items-center gap-1 mt-1">
+              {(() => {
+                const assigned =
+                  Array.isArray(timing.assigned_classes) && timing.assigned_classes.length > 0
+                    ? timing.assigned_classes
+                    : timing.class_id
+                      ? [{ id: timing.class_id, name: timing.class_name || 'Class', code: timing.class_code }]
+                      : [];
+                if (assigned.length === 0) {
+                  return (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200">
+                      All Classes
+                    </span>
+                  );
+                }
+                return assigned.map((c) => (
+                  <span
+                    key={c.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-brand-50 text-brand-700 border-brand-200"
+                  >
+                    {c.name}
+                    {c.code ? ` (${c.code})` : ''}
+                  </span>
+                ));
+              })()}
+            </div>
+          </div>
           {isActive && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />

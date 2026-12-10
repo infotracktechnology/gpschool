@@ -1,6 +1,7 @@
 import { query } from '../../config/database.js';
 import { sendToStudent } from '../../utils/fcmStudent.js';
 import { getLoggedInStaffProfile } from './portalController.js';
+import { ensureTimingClassColumn } from '../attendanceTimingsController.js';
 
 /**
  * Format local time to minutes for session comparison
@@ -17,14 +18,28 @@ const timeToMinutes = (timeVal) => {
 /**
  * Detect current suggested session from attendance_timings
  */
-const detectCurrentSession = async (branchId, academicYearId) => {
+const detectCurrentSession = async (branchId, academicYearId, classId = null) => {
   try {
-    const rows = await query(
-      `SELECT * FROM attendance_timings
-       WHERE branch_id = ? AND academic_year_id = ? AND is_active = 1
-       LIMIT 1`,
-      [branchId, academicYearId]
-    );
+    await ensureTimingClassColumn();
+
+    // Prefer class-specific active timing, fall back to branch-wide default
+    let rows = [];
+    if (classId) {
+      rows = await query(
+        `SELECT * FROM attendance_timings
+         WHERE branch_id = ? AND academic_year_id = ? AND class_id = ? AND is_active = 1
+         LIMIT 1`,
+        [branchId, academicYearId, Number(classId)]
+      );
+    }
+    if (rows.length === 0) {
+      rows = await query(
+        `SELECT * FROM attendance_timings
+         WHERE branch_id = ? AND academic_year_id = ? AND class_id IS NULL AND is_active = 1
+         LIMIT 1`,
+        [branchId, academicYearId]
+      );
+    }
 
     if (rows.length === 0) {
       return { timing: null, suggested_session: 'session1' };
@@ -239,7 +254,7 @@ export const getStudentAttendanceRoster = async (req, res, next) => {
     } catch (e) {}
 
     // Auto-detect session if not provided
-    const sessionInfo = await detectCurrentSession(branchId, academicYearId);
+    const sessionInfo = await detectCurrentSession(branchId, academicYearId, class_id);
     const targetSession = session || sessionInfo.suggested_session || 'session1';
 
     // Tiered Backdated Attendance & Edit Lock check:

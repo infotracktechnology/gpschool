@@ -1,4 +1,5 @@
 import { query } from '../config/database.js';
+import { ensureTimingClassColumn } from './attendanceTimingsController.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /attendance/bulk-save
@@ -296,7 +297,7 @@ export const getMonthlyReport = async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 export const detectSession = async (req, res, next) => {
   try {
-    const { branch_id, academic_year_id } = req.query;
+    const { branch_id, academic_year_id, class_id } = req.query;
 
     if (!branch_id || !academic_year_id) {
       return res
@@ -304,12 +305,34 @@ export const detectSession = async (req, res, next) => {
         .json({ message: 'branch_id and academic_year_id are required.' });
     }
 
-    const rows = await query(
-      `SELECT * FROM attendance_timings
-       WHERE branch_id = ? AND academic_year_id = ? AND is_active = 1
-       LIMIT 1`,
-      [branch_id, academic_year_id]
-    );
+    await ensureTimingClassColumn();
+
+    // Prefer class-specific active timing (via junction table or legacy class_id), fall back to branch-wide default
+    let rows = [];
+    if (class_id) {
+      const targetCid = Number(class_id);
+      rows = await query(
+        `SELECT at.* FROM attendance_timings at
+         LEFT JOIN attendance_timing_classes atc ON atc.timing_id = at.id AND atc.class_id = ?
+         WHERE at.branch_id = ? AND at.academic_year_id = ? AND at.is_active = 1
+           AND (atc.class_id IS NOT NULL OR at.class_id = ?)
+         ORDER BY at.updated_at DESC, at.id DESC
+         LIMIT 1`,
+        [targetCid, branch_id, academic_year_id, targetCid]
+      );
+    }
+    if (rows.length === 0) {
+      rows = await query(
+        `SELECT at.* FROM attendance_timings at
+         WHERE at.branch_id = ? AND at.academic_year_id = ? AND at.class_id IS NULL AND at.is_active = 1
+           AND NOT EXISTS (
+             SELECT 1 FROM attendance_timing_classes atc WHERE atc.timing_id = at.id
+           )
+         ORDER BY at.updated_at DESC, at.id DESC
+         LIMIT 1`,
+        [branch_id, academic_year_id]
+      );
+    }
 
     if (rows.length === 0) {
       return res.json({ timing: null, suggested_session: 'session1' });

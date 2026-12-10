@@ -16,7 +16,7 @@ import {
   removeStudentPhoto
 } from '../controllers/students/studentController.js';
 
-import { changeSectionBatch } from '../controllers/students/sectionChangeController.js';
+import { changeSectionBatch, getSectionChangeLogs } from '../controllers/students/sectionChangeController.js';
 
 import {
   previewPromotion,
@@ -85,6 +85,8 @@ router.use(verifyToken);
 // --- Section Batch Change ---
 router.post('/sections/batch-change', requireRoles('super_admin', 'admin', 'principal', 'teacher'), changeSectionBatch);
 router.post('/section-change', requireRoles('super_admin', 'admin', 'principal', 'teacher'), changeSectionBatch);
+router.get('/section-change/logs', requireRoles(...STUDENT_READ_ROLES), getSectionChangeLogs);
+router.get('/section-change-log', requireRoles(...STUDENT_READ_ROLES), getSectionChangeLogs);
 
 // --- Promotion Engine ---
 router.get('/promotions/preview', requireRoles(...STUDENT_READ_ROLES), previewPromotion);

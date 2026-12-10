@@ -125,6 +125,7 @@ export const createSubject = async (req, res, next) => {
       });
     }
 
+    // 1. Insert Subject
     const result = await query(
       `INSERT INTO subjects (
         board_id, class_id, stream_id, name, code, category, requirement,
@@ -160,9 +161,42 @@ export const createSubject = async (req, res, next) => {
       ]
     );
 
+    const newSubjectId = result.insertId;
+
+    const isCompulsory =
+      requirement === 'compulsory' || requirement === 'mandatory';
+
+    if (isCompulsory) {
+      const classRows = await query('SELECT branch_id FROM classes WHERE id = ?', [Number(class_id)]);
+      const branchId = classRows.length > 0 ? classRows[0].branch_id : null;
+
+      if (branchId) {
+        const students = await query(
+          `SELECT s.id AS student_id, se.id AS enrollment_id 
+           FROM students s
+           JOIN student_enrollments se ON se.student_id = s.id
+           WHERE se.class_id = ? 
+             AND se.branch_id = ? 
+             AND se.enrollment_status = 'current'
+             AND s.status = 'active'`,
+          [Number(class_id), Number(branchId)]
+        );
+
+        if (students.length > 0) {
+          const values = students.map((st) => [st.student_id, st.enrollment_id, newSubjectId]);
+          await query(
+            `INSERT INTO student_subject_mappings (student_id, enrollment_id, subject_id) 
+             VALUES ? 
+             ON DUPLICATE KEY UPDATE subject_id = VALUES(subject_id)`,
+            [values]
+          );
+        }
+      }
+    }
+
     res.status(201).json({
-      message: 'Subject created successfully',
-      subjectId: result.insertId,
+      message: 'Subject created successfully' + (isCompulsory ? ' and auto-assigned to students.' : ''),
+      subjectId: newSubjectId,
     });
   } catch (error) {
     next(error);
