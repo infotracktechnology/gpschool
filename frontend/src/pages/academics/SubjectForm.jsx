@@ -421,10 +421,11 @@ export const SubjectForm = () => {
     try {
       if (isEdit) {
         await api.put(`/academics/subjects/${id}`, payload);
+        navigate('/academics/subjects/');
       } else {
         await api.post('/academics/subjects', payload);
+        navigate('/academics/subjects/create');
       }
-      navigate('/academics/subjects');
     } catch (err) {
       setMessage({ type: 'error', text: err.message || 'Failed to save subject' });
       setSubmitting(false);
@@ -580,24 +581,7 @@ export const SubjectForm = () => {
               </select>
             </div>
 
-            {/* Stream / Group */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Stream / Group (Optional)
-              </label>
-              <select
-                value={String(formData.stream_id || '')}
-                onChange={(e) => setFormData({ ...formData, stream_id: e.target.value })}
-                className="w-full px-3.5 py-2 text-sm rounded-xl border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
-              >
-                <option value="">None / Common to all</option>
-                {streams.map((st) => (
-                  <option key={st.id} value={String(st.id)}>
-                    {st.name} ({st.code})
-                  </option>
-                ))}
-              </select>
-            </div>
+           
           </div>
         </div>
 
@@ -667,6 +651,7 @@ export const SubjectForm = () => {
               >
                 <option value="compulsory">Compulsory</option>
                 <option value="elective">Elective</option>
+                <option value="option">Option</option>
               </select>
             </div>
 

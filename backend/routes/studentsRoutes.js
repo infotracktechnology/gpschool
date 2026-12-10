@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import { verifyToken, requireRoles } from '../middleware/authMiddleware.js';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 
 import {
   getStudents,
@@ -9,6 +12,8 @@ import {
   deleteStudent,
   bulkUpdateStudents,
   importStudentsCSV,
+  submitGridPhotos,
+  removeStudentPhoto
 } from '../controllers/students/studentController.js';
 
 import { changeSectionBatch } from '../controllers/students/sectionChangeController.js';
@@ -54,6 +59,25 @@ import {
 const router = Router();
 
 const STUDENT_READ_ROLES = ['super_admin', 'admin', 'principal', 'teacher', 'staff'];
+
+
+const gridStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const dir = path.join(process.cwd(), 'uploads', 'student-docs');
+    fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    cb(null, `grid-photo-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+  },
+});
+const uploadGridPhotos = multer({
+  storage: gridStorage,
+  limits: { fileSize: 2 * 1024 * 1024 }, // 2MB limit
+}).array('photos', 100); // Allow up to 100 files per batch
+
+
 
 // Protect all student suite routes
 router.use(verifyToken);
@@ -107,5 +131,18 @@ router.post('/import-csv', requireRoles('super_admin', 'admin', 'principal'), im
 router.get('/:id', requireRoles(...STUDENT_READ_ROLES), getStudentById);
 router.put('/:id', requireRoles('super_admin', 'admin', 'principal'), updateStudent);
 router.delete('/:id', requireRoles('super_admin', 'admin', 'principal'), deleteStudent);
+
+router.post(
+  '/bulk-photos-upload',
+  requireRoles('super_admin', 'admin', 'principal', 'teacher'),
+  uploadGridPhotos,
+  submitGridPhotos
+);
+
+router.delete(
+  '/:id/photo',
+  requireRoles('super_admin', 'admin', 'principal', 'teacher'),
+  removeStudentPhoto
+);
 
 export default router;

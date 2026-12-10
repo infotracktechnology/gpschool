@@ -68,7 +68,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
+export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
   const { user, selectedBranch } = useAuth();
   const location = useLocation();
   const activeBranch = selectedBranch && selectedBranch.id !== 'all' ? selectedBranch : null;
@@ -131,6 +131,11 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
       label: 'Academic Groups',
       path: '/students/academic-groups',
       icon: FolderKanban,
+    },
+    {
+      label: 'Bulk Photo Upload',
+      path: '/students/bulk-photos',
+      icon: Image,
     },
     {
       label: 'Subject Mapping',
@@ -260,7 +265,7 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
     },
   ];
 
-    const communicationSubItems = [
+  const communicationSubItems = [
     { id: 'homework', label: '1. Homework', path: '/communication/homework', icon: BookOpen },
     { id: 'assignment', label: '2. Assignment', path: '/communication/assignment', icon: FileCheck2 },
     { id: 'announcement', label: '3. Announcement', path: '/communication/announcement', icon: Bell },
@@ -439,45 +444,45 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
   const isTripCrewRole = user?.role === 'driver' || user?.role === 'attendant';
   const transportItems = isTripCrewRole
     ? [
-        { label: 'Transport Overview', path: '/transport', icon: LayoutDashboard, exact: true },
-        { label: 'Routes & Stops', path: '/transport/routes', icon: GitFork },
-        { label: 'Daily Trips & Attendance', path: '/transport/trips', icon: CalendarCheck },
-        { label: 'Notifications', path: '/transport/notifications', icon: Bell },
-      ]
+      { label: 'Transport Overview', path: '/transport', icon: LayoutDashboard, exact: true },
+      { label: 'Routes & Stops', path: '/transport/routes', icon: GitFork },
+      { label: 'Daily Trips & Attendance', path: '/transport/trips', icon: CalendarCheck },
+      { label: 'Notifications', path: '/transport/notifications', icon: Bell },
+    ]
     : [
-        { label: 'Transport Overview', path: '/transport', icon: LayoutDashboard, exact: true },
-        { label: 'Settings', path: '/transport/settings', icon: Settings },
-        { label: 'Vehicle Types', path: '/transport/vehicle-types', icon: Bus },
-        { label: 'Vehicles', path: '/transport/vehicles', icon: Truck },
-        { label: 'Drivers & Attendants', path: '/transport/personnel', icon: Users },
-        { label: 'Routes & Stops', path: '/transport/routes', icon: GitFork },
-        { label: 'Allocations & Requests', path: '/transport/allocations', icon: GraduationCap },
-        { label: 'Fees & Collections', path: '/transport/fees', icon: Banknote },
-        { label: 'Daily Trips & Attendance', path: '/transport/trips', icon: CalendarCheck },
-        { label: 'Compliance Documents', path: '/transport/documents', icon: FileCheck2 },
-        { label: 'Fuel & Maintenance', path: '/transport/maintenance', icon: Settings },
-        { label: 'Notifications', path: '/transport/notifications', icon: Bell },
-        { label: 'Reports & Exports', path: '/transport/reports', icon: BarChart3 },
-      ];
+      { label: 'Transport Overview', path: '/transport', icon: LayoutDashboard, exact: true },
+      { label: 'Settings', path: '/transport/settings', icon: Settings },
+      { label: 'Vehicle Types', path: '/transport/vehicle-types', icon: Bus },
+      { label: 'Vehicles', path: '/transport/vehicles', icon: Truck },
+      { label: 'Drivers & Attendants', path: '/transport/personnel', icon: Users },
+      { label: 'Routes & Stops', path: '/transport/routes', icon: GitFork },
+      { label: 'Allocations & Requests', path: '/transport/allocations', icon: GraduationCap },
+      { label: 'Fees & Collections', path: '/transport/fees', icon: Banknote },
+      { label: 'Daily Trips & Attendance', path: '/transport/trips', icon: CalendarCheck },
+      { label: 'Compliance Documents', path: '/transport/documents', icon: FileCheck2 },
+      { label: 'Fuel & Maintenance', path: '/transport/maintenance', icon: Settings },
+      { label: 'Notifications', path: '/transport/notifications', icon: Bell },
+      { label: 'Reports & Exports', path: '/transport/reports', icon: BarChart3 },
+    ];
   const isTransportActive = location.pathname.startsWith('/transport');
   const isHostelWarden = user?.role === 'hostel_warden';
   const isMessManager = user?.role === 'mess_manager';
   const isSecurityGatekeeper = user?.role === 'security_gatekeeper';
   const hostelItems = isMessManager
     ? [
-        { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
-        { label: 'Mess & Meal Attendance', path: '/hostel/mess', icon: CalendarDays },
-        { label: 'Mess Reports', path: '/hostel/reports/mess', icon: BarChart3 },
-      ]
+      { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
+      { label: 'Mess & Meal Attendance', path: '/hostel/mess', icon: CalendarDays },
+      { label: 'Mess Reports', path: '/hostel/reports/mess', icon: BarChart3 },
+    ]
     : isSecurityGatekeeper
-    ? [
+      ? [
         { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
         { label: 'Digital Gate Passes', path: '/hostel/gate-passes', icon: ShieldCheck },
         { label: 'Visitor Register', path: '/hostel/visitors', icon: Users },
         { label: 'In / Out Attendance', path: '/hostel/attendance', icon: Clock },
         { label: 'Outside Campus Report', path: '/hostel/reports/outside', icon: BarChart3 },
       ]
-    : [
+      : [
         { label: 'Hostel Overview', path: '/hostel', icon: LayoutDashboard, exact: true },
         { label: 'Hostel Setup', path: '/hostel/setup', icon: Building2 },
         { label: 'Room Types & Slabs', path: '/hostel/room-types', icon: Layers },
@@ -579,9 +584,8 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 bg-white text-slate-700 flex flex-col shrink-0 border-r border-border transition-transform duration-300 ease-in-out lg:static lg:translate-x-0 ${
-          isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:shadow-none'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 w-72 bg-white text-slate-700 flex flex-col shrink-0 border-r border-border transition-transform duration-300 ease-in-out lg:static lg:translate-x-0 ${isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:shadow-none'
+          }`}
       >
         {/* Brand Header */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-border bg-white shrink-0">
@@ -628,10 +632,9 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 to="/"
                 end
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isActive
+                    ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`
                 }
               >
@@ -644,11 +647,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setAdmissionOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isAdmissionActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isAdmissionActive
                       ? 'text-brand-900 bg-brand-50/70 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <UserPlus className="w-4 h-4 shrink-0 text-green-900" />
@@ -670,10 +672,9 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                           key={item.path}
                           to={item.path}
                           className={({ isActive }) =>
-                            `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                              isActive
-                                ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
-                                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                            `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isActive
+                              ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
                             }`
                           }
                         >
@@ -691,11 +692,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setStudentOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isStudentActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isStudentActive
                       ? 'text-brand-900 bg-brand-50/70 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <GraduationCap className="w-4 h-4 shrink-0 text-brand-600" />
@@ -715,23 +715,22 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                       const isItemActive =
                         item.path === '/students'
                           ? location.pathname === '/students' ||
-                            (location.pathname.startsWith('/students/') &&
-                              !studentItems.some(
-                                (si) =>
-                                  si.path !== '/students' &&
-                                  location.pathname.startsWith(si.path)
-                              ))
+                          (location.pathname.startsWith('/students/') &&
+                            !studentItems.some(
+                              (si) =>
+                                si.path !== '/students' &&
+                                location.pathname.startsWith(si.path)
+                            ))
                           : location.pathname.startsWith(item.path);
 
                       return (
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                            isItemActive
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isItemActive
                               ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
                           <span>{item.label}</span>
@@ -741,26 +740,24 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                   </div>
                 )}
               </div>
-              
-            {/* Expandable Communication Module */}
+
+              {/* Expandable Communication Module */}
               <div>
                 <button
                   type="button"
                   onClick={() => setCommunicationOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group cursor-pointer ${
-                      isCommunicationActive
-                        ? 'text-brand-900 bg-brand-50/70 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group cursor-pointer ${isCommunicationActive
+                      ? 'text-brand-900 bg-brand-50/70 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
                 >
                   <div className="flex items-center gap-3">
                     <div
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                          isCommunicationActive ? 'text-brand-600' : 'text-slate-500'
+                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${isCommunicationActive ? 'text-brand-600' : 'text-slate-500'
                         }`}
-                      >
-                        <MessageSquare className="w-4 h-4 text-indigo-600" />
-                      </div>
+                    >
+                      <MessageSquare className="w-4 h-4 text-indigo-600" />
+                    </div>
                     <span>Communication</span>
                   </div>
                   {communicationOpen ? (
@@ -782,11 +779,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                         <NavLink
                           key={sub.id}
                           to={sub.path}
-                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                            isSubActive
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${isSubActive
                               ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <SubIcon className="w-3.5 h-3.5 shrink-0" />
                           <span className="truncate">{sub.label}</span>
@@ -802,11 +798,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setStaffOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isStaffActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isStaffActive
                       ? 'text-brand-900 bg-brand-50/70 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <Briefcase className="w-4 h-4 shrink-0 text-brand-600" />
@@ -826,23 +821,22 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                       const isItemActive =
                         item.path === '/staff'
                           ? location.pathname === '/staff' ||
-                            (location.pathname.startsWith('/staff/') &&
-                              !staffItems.some(
-                                (si) =>
-                                  si.path !== '/staff' &&
-                                  location.pathname.startsWith(si.path)
-                              ))
+                          (location.pathname.startsWith('/staff/') &&
+                            !staffItems.some(
+                              (si) =>
+                                si.path !== '/staff' &&
+                                location.pathname.startsWith(si.path)
+                            ))
                           : location.pathname.startsWith(item.path);
 
                       return (
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                            isItemActive
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isItemActive
                               ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
                           <span>{item.label}</span>
@@ -859,11 +853,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                   <button
                     type="button"
                     onClick={() => setAttendanceOpen((prev) => !prev)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                      isAttendanceActive
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isAttendanceActive
                         ? 'text-brand-900 bg-brand-50/70 font-semibold'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-3">
                       <CalendarCheck className="w-4 h-4 shrink-0 text-emerald-600" />
@@ -885,11 +878,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                           <NavLink
                             key={item.path}
                             to={item.path}
-                            className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                              isItemActive
+                            className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isItemActive
                                 ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
                                 : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                            }`}
+                              }`}
                           >
                             <Icon className="w-3.5 h-3.5 shrink-0" />
                             <span>{item.label}</span>
@@ -902,45 +894,42 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
               )}
 
               {/* Academic Calendar - Standalone Menu */}
-                <NavLink
-                  to="/academics/calendar"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                      isActive
-                        ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`
-                  }
-                >
-                  <Calendar className="w-4 h-4 shrink-0 text-orange-600" />
-                  <span>Academic Calendar</span>
-                </NavLink>
+              <NavLink
+                to="/academics/calendar"
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isActive
+                    ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`
+                }
+              >
+                <Calendar className="w-4 h-4 shrink-0 text-orange-600" />
+                <span>Academic Calendar</span>
+              </NavLink>
 
               {/* Timetable - Standalone Menu (Admin + Teacher) */}
-                <NavLink
-                  to="/academics/timetable"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                      isActive
-                        ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`
-                  }
-                >
-                  <Clock className="w-4 h-4 shrink-0 text-sky-600" />
-                  <span>Timetable</span>
-                </NavLink>
+              <NavLink
+                to="/academics/timetable"
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isActive
+                    ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`
+                }
+              >
+                <Clock className="w-4 h-4 shrink-0 text-sky-600" />
+                <span>Timetable</span>
+              </NavLink>
 
               {/* Visitor Management Dropdown (6 Sub-Menus) */}
               <div>
                 <button
                   type="button"
                   onClick={() => setVisitorOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isVisitorActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isVisitorActive
                       ? 'text-brand-900 bg-brand-50/70 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <ShieldCheck className="w-4 h-4 shrink-0 text-teal-600" />
@@ -964,11 +953,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                            isItemActive
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isItemActive
                               ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
                           <span>{item.label}</span>
@@ -984,11 +972,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setHealthOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isHealthActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isHealthActive
                       ? 'text-rose-900 bg-rose-50/70 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <HeartPulse className="w-4 h-4 shrink-0 text-rose-600" />
@@ -1010,11 +997,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                            isItemActive
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isItemActive
                               ? 'bg-rose-50 text-rose-700 font-semibold border border-rose-200/80 shadow-xs'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
                           <span>{item.label}</span>
@@ -1030,11 +1016,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setCertificateOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isCertificateActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isCertificateActive
                       ? 'text-indigo-900 bg-indigo-50/80 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <Award className="w-4 h-4 shrink-0 text-indigo-600" />
@@ -1058,11 +1043,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                            isItemActive
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isItemActive
                               ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/80 shadow-xs'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
                           <span>{item.label}</span>
@@ -1072,17 +1056,16 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                   </div>
                 )}
               </div>
-              
+
               {/* Inventory Management Dropdown */}
               <div>
                 <button
                   type="button"
                   onClick={() => setInventoryOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isInventoryActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isInventoryActive
                       ? 'text-teal-900 bg-teal-50/80 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <Boxes className="w-4 h-4 shrink-0 text-teal-600" />
@@ -1106,11 +1089,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                            isItemActive
+                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isItemActive
                               ? 'bg-teal-50 text-teal-700 font-semibold border border-teal-200/80 shadow-xs'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
                           <span>{item.label}</span>
@@ -1126,9 +1108,8 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setTransportOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isTransportActive ? 'text-sky-900 bg-sky-50/80 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isTransportActive ? 'text-sky-900 bg-sky-50/80 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
                 >
                   <div className="flex items-center gap-3"><Bus className="w-4 h-4 shrink-0 text-sky-600" /><span>Transport Mgmt</span></div>
                   {transportOpen ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
@@ -1149,9 +1130,8 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setHostelOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isHostelActive ? 'text-indigo-900 bg-indigo-50/80 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isHostelActive ? 'text-indigo-900 bg-indigo-50/80 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
                 >
                   <div className="flex items-center gap-3"><Building2 className="w-4 h-4 shrink-0 text-indigo-600" /><span>Hostel Management</span></div>
                   {hostelOpen ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
@@ -1171,10 +1151,9 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
               <NavLink
                 to="/users"
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isActive
+                    ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`
                 }
               >
@@ -1186,10 +1165,9 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
               <NavLink
                 to="/concerns"
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${isActive
+                    ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`
                 }
               >
@@ -1209,11 +1187,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 <button
                   type="button"
                   onClick={() => setAcademicOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isAcademicActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isAcademicActive
                       ? 'text-brand-900 bg-brand-50/70 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <GraduationCap className="w-4 h-4 shrink-0 text-brand-600" />
@@ -1235,10 +1212,9 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                           key={item.path}
                           to={item.path}
                           className={({ isActive }) =>
-                            `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                              isActive
-                                ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
-                                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                            `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isActive
+                              ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
                             }`
                           }
                         >
@@ -1251,17 +1227,16 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                 )}
               </div>
 
-          
+
               {/* Admission Settings Dropdown */}
               <div>
                 <button
                   type="button"
                   onClick={() => setAdmissionSettingsOpen((prev) => !prev)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                    isAdmissionSettingsActive
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isAdmissionSettingsActive
                       ? 'text-brand-900 bg-brand-50/70 font-semibold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <Settings className="w-4 h-4 shrink-0 text-red-600" />
@@ -1283,10 +1258,9 @@ export const Sidebar = ({ isOpen = false, onClose = () => {} }) => {
                           key={item.path}
                           to={item.path}
                           className={({ isActive }) =>
-                            `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                              isActive
-                                ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
-                                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                            `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${isActive
+                              ? 'bg-brand-50 text-brand-700 font-semibold border border-brand-200/80 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
                             }`
                           }
                         >

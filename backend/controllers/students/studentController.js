@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs';
 import { pool, query } from '../../config/database.js';
 import { getNextSequenceNumber } from '../../services/sequenceService.js';
+import path from 'path';
+
 
 export const getStudents = async (req, res, next) => {
   try {
@@ -989,6 +991,108 @@ export const deleteStudent = async (req, res, next) => {
     );
 
     res.json({ message: 'Student record deactivated successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const submitGridPhotos = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    if (!req.files || req.files.length === 0) {
+      conn.release();
+      return res.status(400).json({ message: 'No photo files uploaded.' });
+    }
+
+    let mappings = [];
+    try {
+      mappings = JSON.parse(req.body.mappings || '[]');
+    } catch (e) {
+      conn.release();
+      return res.status(400).json({ message: 'Invalid mappings JSON.' });
+    }
+
+    if (req.files.length !== mappings.length) {
+      conn.release();
+      return res.status(400).json({ message: 'Files count does not match mappings count.' });
+    }
+
+    const updated = [];
+    const skipped = [];
+
+    await conn.beginTransaction();
+
+    for (let i = 0; i < req.files.length; i++) {
+      const file = req.files[i];
+      const map = mappings[i];
+      
+      if (!map || !map.student_id || !map.photo_type) {
+        skipped.push({ file: file.originalname, reason: 'Invalid mapping' });
+        continue;
+      }
+
+      const colMap = {
+        student: 'avatar_url',
+        father: 'father_photo_url',
+        mother: 'mother_photo_url',
+      };
+      
+      const col = colMap[map.photo_type];
+      if (!col) {
+        skipped.push({ file: file.originalname, reason: 'Invalid photo_type' });
+        continue;
+      }
+
+      const publicUrl = `/uploads/student-docs/${file.filename}`;
+      
+      await conn.query(
+        `UPDATE students SET ${col} = ?, updated_at = NOW() WHERE id = ?`,
+        [publicUrl, map.student_id]
+      );
+
+      updated.push({ student_id: map.student_id, photo_type: map.photo_type, url: publicUrl });
+    }
+
+    await conn.commit();
+    res.json({ 
+      message: `Successfully uploaded ${updated.length} photo(s).`, 
+      updated 
+    });
+
+  } catch (error) {
+    await conn.rollback();
+    next(error);
+  } finally {
+    conn.release();
+  }
+};
+
+export const removeStudentPhoto = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { photo_type } = req.query; // student | father | mother
+
+    const colMap = {
+      student: 'avatar_url',
+      father: 'father_photo_url',
+      mother: 'mother_photo_url',
+    };
+    const col = colMap[photo_type];
+    if (!col) {
+      return res.status(400).json({ message: 'Invalid photo_type. Use student, father, or mother.' });
+    }
+
+    const [existing] = await pool.query(`SELECT id FROM students WHERE id = ?`, [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ message: 'Student not found' });
+    }
+
+    await pool.query(
+      `UPDATE students SET ${col} = NULL, updated_at = NOW() WHERE id = ?`,
+      [id]
+    );
+
+    res.json({ message: `${photo_type} photo removed successfully.`, photo_type, student_id: id });
   } catch (error) {
     next(error);
   }

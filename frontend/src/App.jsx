@@ -41,6 +41,7 @@ import { StudentPromotion } from './pages/students/StudentPromotion';
 import { AcademicGroups } from './pages/students/AcademicGroups';
 import { SubjectMapping } from './pages/students/SubjectMapping';
 import { BulkCredentials } from './pages/students/BulkCredentials';
+import { StudentBulkPhotos } from './pages/students/StudentBulkPhotos';
 
 // Attendance Management Pages
 import { AttendanceTimings } from './pages/attendance/AttendanceTimings';
@@ -269,6 +270,7 @@ export default function App() {
             <Route path="students/academic-groups" element={<AcademicGroups />} />
             <Route path="students/subject-mapping" element={<SubjectMapping />} />
             <Route path="students/credentials" element={<BulkCredentials />} />
+            <Route path="students/bulk-photos" element={<StudentBulkPhotos />} />
 
             {/* Attendance Module Routes */}
             <Route path="attendance/take" element={<TakeAttendance />} />
