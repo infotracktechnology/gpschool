@@ -830,27 +830,17 @@ export const importStudentsCSV = async (req, res, next) => {
       }
 
       // ---------- CLASS RESOLUTION (by id, name, OR code) ----------
-      let resolvedClassId = row.class_id ? Number(row.class_id) : null;
-      if (
-        !resolvedClassId &&
-        (row.class_name || row.class_code)
-      ) {
-        const nameKey = row.class_name
-          ? String(row.class_name).trim().toLowerCase()
-          : null;
-        const codeKey = row.class_code
-          ? String(row.class_code).trim().toLowerCase()
-          : null;
+      let resolvedClassId = row.class_id ? Number(row.class_id) : null;      
+      if (!resolvedClassId && (row.class_name || row.class_code)) {
+        const normalize = (str) => str ? String(str).replace(/[^a-zA-Z0-9]/g, '').toLowerCase() : '';
+        const rawKey = row.class_code || row.class_name;
+        const searchKey = normalize(rawKey);
 
         const found = classes.find((c) => {
-          const cName = c.name ? String(c.name).trim().toLowerCase() : '';
-          const cCode = c.code ? String(c.code).trim().toLowerCase() : '';
-          return (
-            (nameKey && cName === nameKey) ||
-            (codeKey && cCode === codeKey)
-          );
+          const cName = normalize(c.name);
+          const cCode = normalize(c.code);
+          return (searchKey && (cName === searchKey || cCode === searchKey));
         });
-
         if (found) resolvedClassId = found.id;
       }
 

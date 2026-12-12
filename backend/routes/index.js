@@ -27,6 +27,7 @@ import inventoryRoutes from './inventoryRoutes.js';
 import transportRoutes from './transportRoutes.js';
 import timetableRoutes from './timetableRoutes.js';
 import hrPayrollRoutes from '../modules/hrPayroll/hrPayrollRoutes.js';
+import financeRoutes from './financeRoutes.js';
 
 const router = Router();
 
@@ -81,6 +82,9 @@ router.use('/certificates', certificateRoutes);
 // Inventory Management Module
 router.use('/inventory', inventoryRoutes);
 router.use('/transport', transportRoutes);
+
+// Finance Module
+router.use('/finance', financeRoutes);
 
 // Executive Overview Dashboard
 router.use('/dashboard', dashboardRoutes);

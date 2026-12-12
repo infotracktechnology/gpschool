@@ -183,6 +183,10 @@ import StudentTransport from './pages/student/StudentTransport';
 import HostelDashboard from './pages/hostel/HostelDashboard';
 import HostelWorkspace from './pages/hostel/HostelWorkspace';
 import HostelReport from './pages/hostel/HostelReport';
+import { FinanceBanks } from './pages/finance/FinanceBanks';
+import { FinanceSegments } from './pages/finance/FinanceSegments';
+import { FinanceConcessions } from './pages/finance/FinanceConcessions';
+import { FinanceBillTypes } from './pages/finance/FinanceBillTypes';
 
 export default function App() {
   return (
@@ -438,6 +442,13 @@ export default function App() {
             <Route path="hostel" element={<HostelDashboard />} />
             <Route path="hostel/reports/:reportType" element={<HostelReport />} />
             <Route path="hostel/:section" element={<HostelWorkspace />} />
+
+            {/* Finance Module */}
+            <Route path="finance" element={<FinanceBanks />} />
+            <Route path="finance/banks" element={<FinanceBanks />} />
+            <Route path="finance/segments" element={<FinanceSegments />} />
+            <Route path="finance/concessions" element={<FinanceConcessions />} />
+            <Route path="finance/bill-types" element={<FinanceBillTypes />} />
           </Route>
 
           {/* Dedicated Staff Portal Routes (Strictly separated from Admin AppLayout) */}

@@ -422,6 +422,7 @@ export const SubjectForm = () => {
       if (isEdit) {
         await api.put(`/academics/subjects/${id}`, payload);
         navigate('/academics/subjects/');
+        setMessage({type: 'success', text: 'Subject updated successfully!'})
       } else {
         await api.post('/academics/subjects', payload);
         navigate('/academics/subjects/create');

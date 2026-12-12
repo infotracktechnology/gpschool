@@ -65,6 +65,9 @@ import {
   Warehouse,
   Cpu,
   ClipboardList,
+  Landmark,
+  Percent,
+  Receipt
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -191,6 +194,11 @@ export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
   // Attendance Module Menu Items
   const attendanceItems = [
     {
+      label: 'Attendance Timings',
+      path: '/settings/attendance-timings',
+      icon: Clock,
+    },
+    {
       label: 'Take Attendance',
       path: '/attendance/take',
       icon: ClipboardCheck,
@@ -228,11 +236,6 @@ export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
       label: 'Branch Year Mappings',
       path: '/settings/branch-year-mappings',
       icon: CalendarRange,
-    },
-    {
-      label: 'Attendance Timings',
-      path: '/settings/attendance-timings',
-      icon: Clock,
     },
     {
       label: 'Classes Master',
@@ -511,6 +514,13 @@ export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
       ];
   void isHostelWarden;
   const isHostelActive = location.pathname.startsWith('/hostel');
+  const financeItems = [
+    // { label: 'Bank Master', path: '/finance/banks', icon: Landmark },
+    // { label: 'Bill Types', path: '/finance/bill-types', icon: Receipt },
+    // { label: 'Segments', path: '/finance/segments', icon: Layers },
+    // { label: 'Concessions', path: '/finance/concessions', icon: Percent },
+  ];
+  const isFinanceActive = location.pathname.startsWith('/finance');
   const isVisitorActive = location.pathname.startsWith('/visitors');
   const isCommunicationActive = location.pathname.startsWith('/communication');
   const isAdmissionActive = admissionItems.some((item) =>
@@ -538,6 +548,7 @@ export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
   const [inventoryOpen, setInventoryOpen] = useState(isInventoryActive || false);
   const [transportOpen, setTransportOpen] = useState(isTransportActive || false);
   const [hostelOpen, setHostelOpen] = useState(isHostelActive || false);
+  const [financeOpen, setFinanceOpen] = useState(isFinanceActive || false);
   const [academicOpen, setAcademicOpen] = useState(isAcademicActive || false);
   const [communicationOpen, setCommunicationOpen] = useState(isCommunicationActive || false);
   const [admissionSettingsOpen, setAdmissionSettingsOpen] = useState(
@@ -559,6 +570,10 @@ export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
   useEffect(() => {
     if (isHostelActive) setHostelOpen(true);
   }, [isHostelActive]);
+
+  useEffect(() => {
+    if (isFinanceActive) setFinanceOpen(true);
+  }, [isFinanceActive]);
 
   useEffect(() => {
     if (isVisitorActive) setVisitorOpen(true);
@@ -1146,6 +1161,28 @@ export const Sidebar = ({ isOpen = false, onClose = () => { } }) => {
                     const Icon = item.icon;
                     const active = item.exact ? location.pathname === item.path : location.pathname.startsWith(item.path);
                     return <NavLink key={item.path} to={item.path} className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${active ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200/80 shadow-xs' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'}`}>
+                      <Icon className="w-3.5 h-3.5 shrink-0" /><span>{item.label}</span>
+                    </NavLink>;
+                  })}
+                </div>}
+              </div>
+
+              {/* Finance Management Dropdown */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setFinanceOpen((prev) => !prev)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${isFinanceActive ? 'text-emerald-900 bg-emerald-50/80 font-semibold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                >
+                  <div className="flex items-center gap-3"><Banknote className="w-4 h-4 shrink-0 text-emerald-600" /><span>Finance</span></div>
+                  {financeOpen ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                </button>
+                {financeOpen && <div className="mt-1 ml-3 pl-3 border-l-2 border-slate-100 space-y-1">
+                  {financeItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = location.pathname.startsWith(item.path);
+                    return <NavLink key={item.path} to={item.path} className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${active ? 'bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200/80 shadow-xs' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'}`}>
                       <Icon className="w-3.5 h-3.5 shrink-0" /><span>{item.label}</span>
                     </NavLink>;
                   })}
